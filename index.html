@@ -53,6 +53,7 @@ section{margin-top:26px}
 .tile.w{grid-column:1/-1;min-height:60px;flex-direction:row;align-items:center;justify-content:flex-start;gap:12px}.tile.w b{font-size:28px}.tile.w span{font-size:17px}
 .tile b{font-size:38px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}.tile span{font-size:15px;font-weight:700}
 .more{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:30px}
+.pv{display:inline-block;border:1.5px solid var(--line);border-radius:4px;padding:6px 14px;font-size:14px;color:var(--mute);text-decoration:none;background:var(--slip)}
 .more button{border:1.5px solid var(--ink);border-radius:4px;background:var(--slip);padding:12px 4px;font-weight:700}
 /* 單據：全站的清單都是一張一張的 */
 .rows{display:grid;gap:10px}
@@ -475,7 +476,7 @@ function pHome(){var d=S.d,E=can('edit'),op=openCases(),mine=op.filter(isMine),r
   else{h+=tile('#cases',op.length,'件維修進行中','var(--s5)')+tile('#tasks',ot.length,'件待辦','var(--s0)')+tile('tell','＋','回報問題','var(--ink)',1)+'</div>';rest=op}
   h+=(rest.length?sec('進行中的維修',rows(rest.map(caseRow).join(''))):'')+sec('待辦',rows(ot.slice(0,3).map(taskRow).join(''),'沒有待辦事項。'),'<a href="#tasks">全部 '+ot.length+' 件</a>')+(R.length?sec('提醒',rows(R.map(function(x){return'<a class="row" href="'+x[0]+'">'+esc(x[1])+'</a>'}).join(''))):'');
   if(!E)h+=sec('最新文件',rows(docs.map(docRow).join(''),'還沒有文件。'),'<a href="#docs">全部</a>');
-  return h+'<div class="more">'+['sop:處理流程','handover:交接'].concat(can('admin')?['admin:管理']:[]).map(function(x){x=x.split(':');return'<button type="button" data-do="nav" data-id="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div></div>'}
+  return h+'<div class="more">'+['sop:處理流程','handover:交接'].concat(can('admin')?['admin:管理']:[]).map(function(x){x=x.split(':');return'<button type="button" data-do="nav" data-id="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>'+(DEMO?'':'<p style="margin-top:14px;text-align:center"><a class="pv" href="privacy.html">隱私權說明</a></p>')+'</div>'}
 var DC={會議記錄:'var(--s5)',工作報告:'var(--s6)',收支明細:'var(--s3)'};
 function docRow(x){var m=DOCT.indexOf(x.type)>=0&&x.ym;return'<button type="button" class="row" data-do="doc" data-id="'+x.id+'"><span class="rt"><b>'+(DC[x.type]?'<i class="sq" style="--c:'+DC[x.type]+'"></i>':'')+esc(m?rocym(x.ym)+' '+x.type:x.title)+'</b></span><span class="sub">'+esc([m?'':x.type,roc(x.date)].filter(Boolean).join('・'))+(can('read')&&!x.vis?' '+tag('不公開'):'')+'</span></button>'}
 
