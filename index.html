@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <title>圓舞曲大樓｜維修與文件</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="icon.png">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#ECE8E1">
@@ -228,8 +230,8 @@ var FEE=(function(){
     if(b[0]===0xd0&&b[1]===0xcf)return Promise.reject(new Error('這是舊版的 .xls 檔。請用 Excel 打開後「另存新檔」成 .xlsx 再選一次'));
     var s=decode(b);return Promise.resolve([/<table|<tr/i.test(s.slice(0,4000))?html(s):csv(s)])}
 
-  var STRONG=[['status',/狀態/],['way',/繳費方式|付款方式|繳款方式/],['date',/繳費日|入帳日|繳款日|繳費時間|繳款時間/],['fee',/手續費/],['net',/入帳金額|實際入帳|撥款金額/],['id',/銷帳編號|收據單號|交易序號|繳費單號/],['unpaid',/未繳|欠繳|欠費|未收|尚欠|待繳/],['paid',/已繳|實繳|實收|已收|繳交金額|繳交費用|繳費金額|繳款金額/],['due',/應繳|應收|應付|帳單金額/],['period',/期別|期數|帳單名稱|繳費單名稱|帳單月份|月份/],['unit',/戶別|戶號|門牌|房號|住戶編號/]],
-      WEAK=[['due',/總金額|總計|合計|小計|金額/]],LABEL={unit:'戶別',period:'期別',due:'應繳',paid:'繳費金額',unpaid:'未繳',status:'繳費狀態',date:'繳費日期',fee:'手續費',net:'入帳金額',id:'編號',way:'繳費方式'};
+  var STRONG=[['status',/狀態/],['way',/繳費方式|付款方式|繳款方式/],['date',/繳費日|入帳日|繳款日|繳費時間|繳款時間/],['fee',/手續費/],['net',/入帳金額|實際入帳|撥款金額/],['rid',/收據單號|收據編號|交易序號/],['id',/銷帳編號|繳費單號/],['unpaid',/未繳|欠繳|欠費|未收|尚欠|待繳/],['paid',/已繳|實繳|實收|已收|繳交金額|繳交費用|繳費金額|繳款金額/],['due',/應繳|應收|應付|帳單金額/],['period',/期別|期數|帳單名稱|繳費單名稱|帳單月份|月份/],['unit',/戶別|戶號|門牌|房號|住戶編號/]],
+      WEAK=[['due',/總金額|總計|合計|小計|金額/]],LABEL={unit:'戶別',period:'期別',due:'應繳',paid:'繳費金額',unpaid:'未繳',status:'繳費狀態',date:'繳費日期',fee:'手續費',net:'入帳金額',id:'銷帳編號',rid:'收據單號',way:'繳費方式'};
   function num(v){if(v==null)return null;var s=String(v).replace(/[,\s$＄元"']|NT/gi,'');if(s===''||s==='-')return null;var n=parseFloat(s);return isNaN(n)?null:n}
   /** 各種寫法的日期 → 2026-12-05。民國年、Excel 的日期序號也認得 */
   function day(v){var s=String(v==null?'':v).trim(),m=/^(\d{2,4})\s*[\/\-.年]\s*(\d{1,2})\s*[\/\-.月]\s*(\d{1,2})/.exec(s);
@@ -261,7 +263,7 @@ var FEE=(function(){
       if(d==null)d=(p||0)+(u||0);
       if(p==null){if(u!=null)p=Math.max(d-u,0);else if('status' in H){if(/已繳|溢繳|已收|完成|繳清/.test(st)&&!/未/.test(st))p=d;else{p=0;if(/欠繳|部分/.test(st))part++}}else p=dt?d:0}
       if(u==null)u=Math.max(d-p,0);if(t==null)t=p-f;
-      items.push({k:String(get(r,'period')==null?'':get(r,'period')).trim(),id:String(get(r,'id')==null?'':get(r,'id')).trim(),unit:unit,dt:day(dt),way:String(get(r,'way')==null?'':get(r,'way')).trim(),'in':M.date||day(dt),d:d,p:p,u:u,f:f,t:t})}
+      items.push({k:String(get(r,'period')==null?'':get(r,'period')).trim(),id:String(get(r,'id')==null?'':get(r,'id')).trim(),rid:String(get(r,'rid')==null?'':get(r,'rid')).trim(),unit:unit,dt:day(dt),way:String(get(r,'way')==null?'':get(r,'way')).trim(),'in':M.date||day(dt),d:d,p:p,u:u,f:f,t:t})}
     if(!items.length)throw new Error('標題列下面沒有讀到任何一筆資料');
     if(part)warn.push('有 '+part+' 戶是「欠繳」（只繳一部分），但檔案裡沒有已繳金額欄，先當作整筆未收。');
     if(mode==='list'&&!('due' in H))warn.push('檔案裡沒有應繳金額欄，應收是用已繳＋未繳算的。');
@@ -271,9 +273,10 @@ var FEE=(function(){
     return{mode:mode,cols:cols,items:items,groups:group(items),warn:warn,ok:ok,meta:[M]}}
   /** 檔案 → 第一張讀得懂的工作表的結果 */
   function file(buf){return rows(buf).then(function(S){var err;for(var i=0;i<S.length;i++){try{return parse(S[i])}catch(e){err=err||e}}throw err||new Error('檔案是空的')})}
-  /** 一次選好幾份（例如每週一份入帳報表）：合在一起，銷帳編號重複的只算一次 */
+  /** 一次選好幾份（例如每週一份入帳報表）：合在一起，收據單號重複的只算一次。
+      不能用銷帳編號判斷：同一張繳費單可以分幾次繳，銷帳編號相同、收據單號不同。 */
   function merge(A){if(A.length===1)return A[0];if(A.some(function(r){return r.mode!==A[0].mode}))throw new Error('選的檔案種類不一樣，請分開匯入');
-    var seen={},items=[],dup=0,warn=[],ok=[];A.forEach(function(r){r.items.forEach(function(x){if(x.id){if(seen[x.id]){dup++;return}seen[x.id]=1}items.push(x)});warn=warn.concat(r.warn);ok=ok.concat(r.ok)});
+    var seen={},items=[],dup=0,warn=[],ok=[];A.forEach(function(r){r.items.forEach(function(x){if(x.rid){if(seen[x.rid]){dup++;return}seen[x.rid]=1}items.push(x)});warn=warn.concat(r.warn);ok=ok.concat(r.ok)});
     if(dup)warn.push('有 '+dup+' 筆在不同檔案裡重複，只算一次。');
     return{mode:A[0].mode,cols:A[0].cols,items:items,groups:group(items),warn:warn,ok:ok.filter(function(x,i){return ok.indexOf(x)===i}),meta:A.reduce(function(m,r){return m.concat(r.meta)},[])}}
   /** 期別名稱 → 帳上的項目名稱，例如「115/12」「115年12月」→「12月管理費」 */
@@ -804,7 +807,7 @@ var DO={
      (days.length?'<p class="hint">入帳日：'+days.map(function(d){return roc(d)}).join('、')+'</p>':'')+(r.ok.length?'<p class="hint" style="color:var(--ok)">✓ '+r.ok.map(esc).join(' ')+'</p>':'')+(r.warn.length?'<p class="err">'+r.warn.map(esc).join(' ')+'</p>':'')+
      '<p class="err" id="fe_err" hidden></p><div class="acts"><button type="button" class="btn go" id="fe_ok">匯入</button></div>';
     $('#fe_ok').onclick=function(){var b=this;b.disabled=true;b.textContent='匯入中…';
-     send('feeImport',{rows:r.items.map(function(x){return{period:x.k,unit:x.unit,paid:x.p,fee:x.f,net:x.t,payDate:x.dt,inDate:x['in'],way:x.way,sid:x.id}})}).then(function(){close(true);go('#money');render()}).catch(function(e){b.disabled=false;b.textContent='匯入';var p=$('#fe_err');p.textContent=e.message;p.hidden=false})}
+     send('feeImport',{rows:r.items.map(function(x){return{period:x.k,unit:x.unit,paid:x.p,fee:x.f,net:x.t,payDate:x.dt,inDate:x['in'],way:x.way,sid:x.id,rid:x.rid}})}).then(function(){close(true);go('#money');render()}).catch(function(e){b.disabled=false;b.textContent='匯入';var p=$('#fe_err');p.textContent=e.message;p.hidden=false})}
    }).catch(function(x){out.innerHTML='<p class="err">'+esc(x.message)+'</p>';inp.value=''})}},
  book:function(ym){bookForm(/^\d{4}-\d{2}$/.test(ym||'')?ym:ymAdd(today().slice(0,7),-1))},
  print2:function(){window.print()},

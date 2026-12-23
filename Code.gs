@@ -99,7 +99,8 @@ var TABLES = {
   fees: { sheet: '管理費入帳', perm: null, cols: [
     ['id', '系統編號', 's', 'x'], ['period', '期別', 's', ''], ['unit', '戶別', 's', ''], ['paid', '繳費金額', 'n', ''],
     ['fee', '代收手續費', 'n', ''], ['net', '入帳金額', 'n', ''], ['payDate', '繳費日期', 'd', ''], ['inDate', '入帳日', 'd', ''],
-    ['way', '繳費方式', 's', ''], ['sid', '銷帳編號', 's', ''], ['by', '匯入者', 's', 'x'], ['at', '匯入時間', 's', 'x']
+    ['way', '繳費方式', 's', ''], ['sid', '銷帳編號', 's', ''], ['rid', '收據單號', 's', ''],
+    ['by', '匯入者', 's', 'x'], ['at', '匯入時間', 's', 'x']
   ] },
   comments: { sheet: '意見', perm: null, cols: [
     ['id', '系統編號', 's', 'x'], ['caseId', '案件', 's', ''], ['byId', '成員編號', 's', 'x'],
@@ -1157,23 +1158,33 @@ function ledgerAdd_(q, me) {
 
 /* ================= 管理費（智生活入帳報表） ================= */
 
-function feeKey_(r) { return r.sid ? 's:' + r.sid : 'k:' + [r.period, r.unit, r.payDate, r.paid].join('|'); }
-/** 匯入入帳報表的每一筆繳費。同一筆（銷帳編號相同）匯幾次都只算一次。 */
+function feeBase_(r) { return [r.period, r.unit, r.payDate, Number(r.paid) || 0, r.sid].join('|'); }
+/** 匯入入帳報表的每一筆繳費。同一筆匯幾次都只算一次。
+    判斷同一筆用「收據單號」。不能用銷帳編號：同一張繳費單可以分幾次繳（例如轉帳三次），
+    銷帳編號相同、收據單號不同，每一次都要算。
+    沒有收據單號的舊資料，改用「期別＋戶別＋日期＋金額＋銷帳編號」加上第幾次出現來比對。 */
 function feeImport_(q, me) {
-  var rows = (q.rows || []).slice(0, 3000), have = {}, add = [], skip = 0, at = now_(), sum = 0;
+  var rows = (q.rows || []).slice(0, 3000), haveR = {}, oldK = {}, anyK = {}, cOld = {}, cAny = {}, cNew = {}, add = [], skip = 0, at = now_(), sum = 0;
   if (!rows.length) throw new Error('檔案裡沒有資料');
-  live_('fees').forEach(function (r) { have[feeKey_(r)] = 1; });
+  live_('fees').forEach(function (r) {
+    var b = feeBase_(r);
+    cAny[b] = (cAny[b] || 0) + 1; anyK[b + '#' + cAny[b]] = 1;
+    if (r.rid) haveR[r.rid] = 1;
+    else { cOld[b] = (cOld[b] || 0) + 1; oldK[b + '#' + cOld[b]] = 1; }
+  });
   rows.forEach(function (r) {
     var o = { period: clip_(r.period, 20), unit: clip_(r.unit, 40), paid: clean_(r.paid, 'n', '繳費金額'), fee: clean_(r.fee, 'n', '手續費') || 0,
               net: clean_(r.net, 'n', '入帳金額'), payDate: clean_(r.payDate, 'd', '繳費日期'), inDate: clean_(r.inDate, 'd', '入帳日'),
-              way: clip_(r.way, 20), sid: clip_(r.sid, 40) };
+              way: clip_(r.way, 20), sid: clip_(r.sid, 40), rid: clip_(r.rid, 40) };
     if (!o.unit || o.paid === '') throw new Error('有一列少了戶別或繳費金額，請確認是智生活的入帳報表');
     if (o.net === '') o.net = o.paid - o.fee;
     if (!o.inDate) o.inDate = o.payDate;
     if (!o.inDate) throw new Error('看不出入帳日，請確認是智生活的入帳報表');
-    var k = feeKey_(o);
-    if (have[k]) { skip++; return; }
-    have[k] = 1; o.by = me.name; o.at = at; sum += o.net;
+    var b = feeBase_(o), k;
+    cNew[b] = (cNew[b] || 0) + 1; k = b + '#' + cNew[b];
+    if (o.rid ? (haveR[o.rid] || oldK[k]) : anyK[k]) { skip++; return; }
+    if (o.rid) haveR[o.rid] = 1; else anyK[k] = 1;
+    o.by = me.name; o.at = at; sum += o.net;
     add.push(o);
   });
   insertMany_('fees', add);
