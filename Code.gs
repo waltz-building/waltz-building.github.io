@@ -16,7 +16,11 @@ var STAGES = ['通報', '規格', '詢價', '核定', '施工', '驗收', '結�
 var MAX_FILE_MB = 10;      // 文件
 var MAX_IMAGE_MB = 2;      // 照片（網頁會先壓縮，正常只有 0.3 MB 左右）
 var PUBLIC_DAILY = 30;     // 住戶回報每天最多幾件，擋惡意灌爆
-var SESSION_DAYS = 90;
+var SESSION_DAYS = 90;      // 總幹事登入一次可以用幾天
+var ADMIN_SESSION_DAYS = 30; // 主委權限大，登入效期短一點
+var MAX_SESSIONS = 6;       // 同一個人最多幾個裝置同時登入，超過就把最舊的登出
+var ANON_PER_MIN = 150;     // 沒登入的連線每分鐘最多幾次，擋有人灌爆後台
+var MAX_BODY = 16 * 1024 * 1024;
 
 /* 看資料不用登入：住戶和一般委員看到的一樣。要登入的只有兩種人：
    總幹事可以新增與修改；主委再加上核定、刪除、成員與設定。
@@ -100,7 +104,12 @@ var TABLES = {
     ['id', '系統編號', 's', 'x'], ['period', '期別', 's', ''], ['unit', '戶別', 's', ''], ['paid', '繳費金額', 'n', ''],
     ['fee', '代收手續費', 'n', ''], ['net', '入帳金額', 'n', ''], ['payDate', '繳費日期', 'd', ''], ['inDate', '入帳日', 'd', ''],
     ['way', '繳費方式', 's', ''], ['sid', '銷帳編號', 's', ''], ['rid', '收據單號', 's', ''],
+    ['src', '來源', 's', ''], ['note', '備註', 's', ''],
     ['by', '匯入者', 's', 'x'], ['at', '匯入時間', 's', 'x']
+  ] },
+  feefix: { sheet: '管理費期別', perm: null, cols: [
+    ['id', '系統編號', 's', 'x'], ['period', '期別', 's', ''], ['due', '應收金額', 'n', ''], ['units', '應繳戶數', 'n', ''],
+    ['done', '已全部收齊', 'b', ''], ['note', '備註', 's', ''], ['by', '登記者', 's', 'x'], ['at', '登記時間', 's', 'x']
   ] },
   comments: { sheet: '意見', perm: null, cols: [
     ['id', '系統編號', 's', 'x'], ['caseId', '案件', 's', ''], ['byId', '成員編號', 's', 'x'],
@@ -176,13 +185,18 @@ function doGet() { return json_({ ok: true, hint: '後端正常運作中，請�
 function doPost(e) {
   resetMemo_();
   try {
-    var q = JSON.parse(e.postData.contents);
+    var body = e && e.postData ? String(e.postData.contents || '') : '';
+    if (!body || body.length > MAX_BODY) throw new Error('資料太大或格式不對');
+    var q = JSON.parse(body);
+    if (!q || typeof q !== 'object' || typeof q.action !== 'string') throw new Error('不認得的動作');
     var me = whoIs_(q.token);
+    if (!me && !anonOk_()) return json_({ ok: false, busy: true, error: '現在同時使用的人太多，請一分鐘後再試' });
 
     if (q.action === 'load') return json_(load_(me, q.rc));
     if (q.action === 'glogin') return json_(glogin_(q));
     if (q.action === 'report') return json_(publicReport_(q));
     if (q.action === 'logout') { if (me) prop_('s_' + sha_(q.token), null); return json_({ ok: true }); }
+    if (q.action === 'logoutAll') { if (me) { endSessions_(me.id); log_(me, '登出所有裝置', 'members', me, ''); } return json_({ ok: true }); }
     if (q.action === 'file') return json_(readFile_(q, me));
     if (q.action === 'history') {
       if (!me && !(q.ref === 'tasks' && rcOk_(q.rc))) return json_({ ok: false, needLogin: true, error: '請先登入' });
@@ -190,7 +204,7 @@ function doPost(e) {
     }
     if (me && q.action === 'load' && prop_('MAINT') !== today_()) lock_(generateDue_);
 
-    var w = WRITES[q.action];
+    var w = Object.prototype.hasOwnProperty.call(WRITES, q.action) ? WRITES[q.action] : null;
     if (!w) throw new Error('不認得的動作');
     if (!me) return json_({ ok: false, needLogin: true, error: '請先登入' });
     need_(me, w.perm);
@@ -218,6 +232,10 @@ var WRITES = {
   comment:    { perm: 'comment', fn: function (q, me) { return comment_(q, me); } },
   ledgerAdd:  { perm: 'edit',    fn: function (q, me) { return ledgerAdd_(q, me); } },
   feeImport:  { perm: 'edit',    fn: function (q, me) { return feeImport_(q, me); } },
+  feeUnpaid:  { perm: 'edit',    raw: true, fn: function (q) { return feeUnpaid_(q); } },
+  feeManual:  { perm: 'edit',    fn: function (q, me) { return feeManual_(q, me); } },
+  feeManualDel: { perm: 'admin', fn: function (q, me) { return feeManualDel_(q, me); } },
+  feeFix:     { perm: 'edit',    fn: function (q, me) { return feeFix_(q, me); } },
   taskDone:   { perm: 'edit',    fn: function (q, me) { return taskDone_(q, me); } },
   taskReopen: { perm: 'edit',    fn: function (q, me) { return taskReopen_(q, me); } },
   taskNote:   { perm: 'comment', fn: function (q, me) { return taskNote_(q, me); } },
@@ -229,7 +247,11 @@ var WRITES = {
   reject:     { perm: 'admin',   fn: function (q, me) { return reject_(q, me); } },
   settings:   { perm: 'admin',   fn: function (q, me) { return settings_(q, me); } },
   importData: { perm: 'admin',   fn: function (q, me) { return import_(q, me); } },
-  exportData: { perm: 'admin',   raw: true, fn: function () { return { data: export_() }; } }
+  exportData: { perm: 'admin',   raw: true, fn: function (q, me) {
+    log_(me, '匯出全部資料', 'settings', null, '');
+    notify_('有人匯出全部資料', me.name + '（' + me.email + '）剛剛在網站的「管理」匯出了全部資料。\n如果不是您或您知道的人做的，請立刻到「管理」把這個帳號停用。');
+    return { data: export_() };
+  } }
 };
 
 function json_(o) {
@@ -445,7 +467,7 @@ function settings_(q, me) {
   putSettings_(s);
   if ('residentCode' in d) {
     var rc = clip_(d.residentCode, 40);
-    if (rc !== prop_('RESIDENT_CODE')) { prop_('RESIDENT_CODE', rc || null); changed.push(rc ? '更換住戶通行碼' : '取消住戶通行碼'); }
+    if (rc !== prop_('RESIDENT_CODE')) { prop_('RESIDENT_CODE', rc || null); changed.push(rc ? '更換住戶通行碼' : '取消住戶通行碼'); notify_('設定變更：' + (rc ? '更換住戶通行碼' : '取消住戶通行碼'), me.name + ' 剛剛在網站的「管理」→「設定」' + (rc ? '換了一組住戶通行碼。' : '取消了住戶通行碼，現在不用通行碼就看得到。')); }
   }
   if (changed.length) log_(me, '修改設定', 'settings', null, changed.join('\n'));
 }
@@ -466,8 +488,13 @@ function startSession_(m) {
   Object.keys(all).forEach(function (k) {
     if (k.indexOf('s_') === 0 && JSON.parse(all[k]).e < t) prop_(k, null);
   });
+  // 同一個人的登入太多，就把最舊的登出
+  var mine = Object.keys(props_()).filter(function (k) { return k.indexOf('s_') === 0; })
+    .map(function (k) { return { k: k, s: JSON.parse(props_()[k]) }; }).filter(function (x) { return x.s.u === m.id; })
+    .sort(function (a, b) { return a.s.e - b.s.e; });
+  while (mine.length >= MAX_SESSIONS) prop_(mine.shift().k, null);
   var token = sha_(Utilities.getUuid() + Utilities.getUuid()) + sha_(Utilities.getUuid() + t);
-  prop_('s_' + sha_(token), JSON.stringify({ u: m.id, e: t + SESSION_DAYS * 864e5 }));
+  prop_('s_' + sha_(token), JSON.stringify({ u: m.id, e: t + (m.role === 'admin' ? ADMIN_SESSION_DAYS : SESSION_DAYS) * 864e5 }));
   return token;
 }
 function endSessions_(uid) {
@@ -479,10 +506,41 @@ function endSessions_(uid) {
 /** 十分鐘內錯太多次就先擋住，避免有人一直猜。 */
 function throttle_(key, limit, fn) {
   var c = CacheService.getScriptCache(), k = 'f_' + sha_(key).slice(0, 20), n = Number(c.get(k) || 0);
-  if (n >= limit) throw new Error('錯太多次了，請 10 分鐘後再試');
+  if (n >= limit) { alarm_(key, '十分鐘內錯了 ' + limit + ' 次以上'); throw new Error('錯太多次了，請 10 分鐘後再試'); }
   var ok = fn();
   if (!ok) { c.put(k, String(n + 1), 600); Utilities.sleep(800); }
   return ok;
+}
+/** 沒登入的連線，每分鐘有上限。超過就先不處理（已登入的委員不受影響），免得有人灌爆後台、把每天的免費額度用光。 */
+function anonOk_() {
+  try {
+    var c = CacheService.getScriptCache(), k = 'an_' + Math.floor(new Date().getTime() / 60000), n = Number(c.get(k) || 0);
+    if (n >= ANON_PER_MIN) { alarm_('flood', '沒登入的連線一分鐘超過 ' + ANON_PER_MIN + ' 次'); return false; }
+    c.put(k, String(n + 1), 120);
+  } catch (e) { /* 快取服務出問題時不擋人 */ }
+  return true;
+}
+/** 發現可疑狀況：記進操作紀錄，寄信給主委。同一種狀況六小時只通知一次。 */
+var ALARMS = { resident: '有人一直在猜住戶通行碼', glogin: '有人一直用假的憑證嘗試登入', flood: '有人大量連線到網站後台' };
+function alarm_(kind, detail) {
+  try {
+    var c = CacheService.getScriptCache(), k = 'al_' + kind;
+    if (c.get(k)) return;
+    c.put(k, '1', 21600);
+    var what = ALARMS[kind] || kind;
+    lock_(function () { insert_('logs', { at: now_(), who: '系統', act: '安全警示', ref: 'settings', refId: '', title: what, text: detail }); });
+    notify_('安全警示：' + what, what + '（' + detail + '）。\n\n系統已經自動擋下，資料沒有外洩。通常不需要處理；如果一直發生，可以到「管理」→「設定」換一組住戶通行碼。');
+  } catch (e) { /* 警示失敗不影響原本的動作 */ }
+}
+/** 先在本機看一眼憑證內容：不是發給本網站的、過期的，直接拒絕，不必去問 Google（省額度，也不佔用猜錯次數）。 */
+function jwtLooksOk_(cred, cid) {
+  var p;
+  try {
+    var s = cred.split('.')[1];
+    while (s.length % 4) s += '=';
+    p = JSON.parse(Utilities.newBlob(Utilities.base64DecodeWebSafe(s)).getDataAsString());
+  } catch (e) { return true; }   // 讀不出來就交給 Google 判斷，不在這裡誤擋
+  return !!p && p.aud === cid && Number(p.exp) * 1000 > new Date().getTime();
 }
 /**
  * 委員用自己的 Google 帳號登入，網站不保存任何密碼。
@@ -494,7 +552,7 @@ function verifyGoogle_(cred) {
   if (!cid) throw new Error('還沒設定 Google 登入。請主委到試算表選單「社區網站」→「設定 Google 登入」');
   cred = String(cred || '');
   var t = {};
-  if (/^[\w-]+\.[\w-]+\.[\w-]+$/.test(cred)) {
+  if (cred.length < 4096 && /^[\w-]+\.[\w-]+\.[\w-]+$/.test(cred) && jwtLooksOk_(cred, cid)) {
     var r = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(cred), { muteHttpExceptions: true });
     if (r.getResponseCode() === 200) t = JSON.parse(r.getContentText());
   }
@@ -555,6 +613,7 @@ function member_(q, me) {
     if (taken('')) throw new Error('這個帳號已經在名單裡');
     var n = insert_('members', { name: name, title: clip_(d.title, 40), email: email, role: role, term: clip_(d.term, 40),
                                  active: true, pending: false });
+    if (role === 'admin') notify_('權限變更：新增主委 ' + name, me.name + ' 把 ' + name + '（' + email + '）加進名單，並設成主委權限。\n如果不是您做的，請立刻到「管理」把不認識的帳號停用。');
     log_(me, '新增成員', 'members', n, ROLES[role].label + '　' + email);
     return { id: n.id };
   }
@@ -574,7 +633,10 @@ function member_(q, me) {
   }
   m.name = name; m.title = clip_(d.title, 40); m.role = role; m.term = clip_(d.term, 40); m.active = active; m.pending = false;
   update_('members', m);
-  if (!active) endSessions_(m.id);
+  if (!active || was.indexOf(ROLES[role].label) !== 0) endSessions_(m.id);   // 停用或換權限：把對方原本的登入全部登出，下次登入才是新權限
+  if (role === 'admin' && active && was.indexOf(ROLES.admin.label) !== 0) {
+    notify_('權限變更：' + m.name + ' 被設成主委', me.name + ' 把 ' + m.name + '（' + m.email + '）設成主委權限，可以刪除資料、調整權限。\n如果不是您做的，請立刻到「管理」把不認識的帳號停用。');
+  }
   log_(me, was === '申請中' ? '核准成員' : active ? '修改成員' : '停用成員', 'members', m,
        was + ' → ' + ROLES[role].label + (active ? '' : '（停用）'));
 }
@@ -594,7 +656,7 @@ function rcOk_(rc) {
   rc = clip_(rc, 40);
   if (!rc) return false;
   if (rc === saved) return true;
-  return throttle_('resident', 300, function () { return false; });
+  return throttle_('resident', 30, function () { return false; });
 }
 /* 這三種資料沒有內部欄位，不用登入就能看全部 */
 var OPEN_TABLES = { tasks: 1, repeats: 1, handover: 1, ledger: 1 };
@@ -668,7 +730,7 @@ function load_(me, rc) {
 
 var LABEL_ = {};
 function save_(q, me) {
-  var t = String(q.table), def = TABLES[t];
+  var t = String(q.table), def = Object.prototype.hasOwnProperty.call(TABLES, t) ? TABLES[t] : null;
   if (!def || !def.perm) throw new Error('不能直接修改這種資料');
   var d = q.data || {}, o = q.id ? find_(t, q.id) : {}, changes = [];
   if (q.id && o.deleted) throw new Error('這筆資料已經刪除');
@@ -992,6 +1054,7 @@ function storeFile_(ref, o, kind, name, b64, by) {
   if (b64.length > (img ? MAX_IMAGE_MB : MAX_FILE_MB) * 1398102) {
     throw new Error(img ? '照片太大，沒有壓縮成功。請重新整理網頁後再上傳一次' : '檔案超過 ' + MAX_FILE_MB + ' MB');
   }
+  if (!magicOk_(ext, b64)) throw new Error('檔案內容和副檔名不符，沒有收下。請確認是正常的照片或文件');
   var yr = (Number(today_().slice(0, 4)) - 1911) + '年', sub = { ledger: '收支', tasks: '待辦', cases: '維修', quotes: '維修', docs: o.type || '文件', contracts: '合約' }[ref];
   var tag = ref === 'ledger' ? o.ym + ' ' + o.item + ' ' : ref === 'tasks' ? '待辦' + o.no + ' ' : ref === 'cases' ? o.no + ' ' : ref === 'quotes' ? find_('cases', o.caseId, '案件').no + ' 報價 ' + o.vendor + ' '
           : ref === 'docs' ? (o.ym ? o.ym + ' ' : '') + o.type + ' ' : o.name + ' ';
@@ -1003,6 +1066,14 @@ function storeFile_(ref, o, kind, name, b64, by) {
   syncFile_(f);
   CacheService.getScriptCache().remove('storage');
   return f;
+}
+/** 看檔案開頭幾個位元組，確認真的是那種檔案（例如副檔名寫 jpg，內容就要是 JPEG）。 */
+function magicOk_(ext, b64) {
+  var h;
+  try { h = hex_(Utilities.base64Decode(b64.slice(0, 24))); } catch (e) { return false; }
+  var sig = { jpg: /^ffd8ff/, jpeg: /^ffd8ff/, png: /^89504e470d0a1a0a/, webp: /^52494646.{8}57454250/, pdf: /^25504446/,
+              docx: /^504b0304/, xlsx: /^504b0304/, doc: /^d0cf11e0/, xls: /^d0cf11e0/ }[ext];
+  return !sig || sig.test(h);
 }
 function upload_(q, me) {
   var ref = String(q.ref), kinds = FILE_KINDS[ref];
@@ -1187,9 +1258,14 @@ function feeImport_(q, me) {
     o.by = me.name; o.at = at; sum += o.net;
     add.push(o);
   });
+  var hand = {}, twice = 0;
+  live_('fees').forEach(function (r) { if (r.src === '手動') hand[r.period + '|' + r.unit] = 1; });
+  add.forEach(function (o) { if (hand[o.period + '|' + o.unit]) twice++; });
   insertMany_('fees', add);
-  log_(me, '匯入管理費入帳', 'fees', null, add.length + ' 筆，入帳合計 ' + sum + (skip ? '；略過 ' + skip + ' 筆已經匯過的' : ''));
-  return { msg: add.length ? '已匯入 ' + add.length + ' 筆' + (skip ? '，另外 ' + skip + ' 筆之前匯過，沒有重複算' : '') : '這份報表之前已經匯過了，沒有新增' };
+  log_(me, '匯入管理費入帳', 'fees', null, add.length + ' 筆，入帳合計 ' + sum + (skip ? '；略過 ' + skip + ' 筆已經匯過的' : '') +
+       (twice ? '；有 ' + twice + ' 筆的戶別之前手動入過同一期的帳' : ''));
+  return { msg: (add.length ? '已匯入 ' + add.length + ' 筆' + (skip ? '，另外 ' + skip + ' 筆之前匯過，沒有重複算' : '') : '這份報表之前已經匯過了，沒有新增') +
+                (twice ? '。注意：有 ' + twice + ' 筆的戶別之前手動入過同一期的帳，請按「手動入帳」確認有沒有重複' : '') };
 }
 function periodYm_(p) {
   var m = /^\s*(\d{2,4})\s*[\/\-.年]\s*(\d{1,2})/.exec(p || '');
@@ -1203,45 +1279,118 @@ function ymAdd_(ym, n) {
   y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
   return y + '-' + pad2_(m + 1);
 }
+/** 把入帳資料整理成「每一期、每一戶繳了多少、應該繳多少」。
+    應繳是推算的：看這一戶在前後兩期（共五期）最常繳的金額。
+    這樣某一期多繳幾塊錢、少繳、分次繳，都不會把那一期的應繳帶歪；管理費調整時也會跟著變。
+    前後兩期都沒繳過的，用這一戶最常繳的金額。 */
+function feeModel_() {
+  var P = {}, order = [], U = {};
+  live_('fees').forEach(function (r) {
+    var p = P[r.period], paid = Number(r.paid) || 0;
+    if (!p) { p = P[r.period] = { period: r.period, ym: periodYm_(r.period), item: feeItem_(r.period), rows: [], unit: {} }; order.push(p); }
+    p.rows.push({ m: String(r.inDate).slice(0, 7), unit: r.unit, paid: paid, fee: Number(r.fee) || 0, net: Number(r.net) || 0 });
+    p.unit[r.unit] = (p.unit[r.unit] || 0) + paid;
+    U[r.unit] = 1;
+  });
+  order.sort(function (a, b) { return (a.ym || '9') < (b.ym || '9') ? -1 : (a.ym || '9') > (b.ym || '9') ? 1 : 0; });
+  var units = Object.keys(U).sort(), reg = order.filter(function (p) { return p.ym; }), all = {};
+  units.forEach(function (u) {
+    var c = all[u] = {};
+    reg.forEach(function (p) { if (u in p.unit) c[p.unit[u]] = (c[p.unit[u]] || 0) + 1; });
+  });
+  function usual(u, c, own) {   // c＝附近幾期各種金額出現幾次；一樣多就看全部期別，再一樣就用這一期自己的
+    var best = null;
+    Object.keys(c).forEach(function (k) {
+      var s = c[k] * 1000 + (all[u][k] || 0) * 2 + (own === Number(k) ? 1 : 0);
+      if (!best || s > best.s) best = { v: Number(k), s: s };
+    });
+    return best ? best.v : 0;
+  }
+  order.forEach(function (p) {
+    var i = reg.indexOf(p);
+    p.dueOf = {}; p.due = 0;
+    units.forEach(function (u) {
+      var d;
+      if (i < 0) d = p.unit[u] || 0;   // 不是按月的期別（例如年度費用）：只算有繳的
+      else {
+        var c = {}, a, v;
+        for (a = Math.max(0, i - 2); a <= Math.min(reg.length - 1, i + 2); a++) if (u in reg[a].unit) { v = reg[a].unit[u]; c[v] = (c[v] || 0) + 1; }
+        d = usual(u, Object.keys(c).length ? c : all[u], p.unit[u]);
+      }
+      p.dueOf[u] = d; p.due += d;
+    });
+  });
+  // 校正：照智生活「期別列表」填的應收金額、應繳戶數。有填的期別以它為準。
+  var FX = {};
+  live_('feefix').forEach(function (f) { FX[f.period] = f; });
+  order.forEach(function (p) {
+    var f = p.fix = FX[p.period] || null, sum = 0, u;
+    if (!f) return;
+    for (u in p.unit) sum += p.unit[u];
+    p.sum = sum;
+    if (f.due !== '' && sum === Number(f.due)) {   // 已經收到的剛好等於應收：每一戶繳的就是它該繳的，沒繳的那幾戶這一期不用繳
+      p.dueOf = {};
+      units.forEach(function (x) { p.dueOf[x] = p.unit[x] || 0; });
+    }
+    if (f.due !== '') p.due = Number(f.due);
+  });
+  return { order: order, units: units, reg: reg, all: all, usual: usual, fix: FX };
+}
+/** 總幹事或主委照智生活後台的「期別列表」，填某一期真正的應收金額和應繳戶數。
+    平常月份不用填，網站會自己推算；這一期有人不用繳、金額有調整、或更早的報表沒匯入時才需要。三欄都清空＝取消校正。 */
+function feeFix_(q, me) {
+  var per = clip_(q.period, 20), d = q.data || {};
+  if (!per) throw new Error('請選期別');
+  var due = clean_(d.due, 'n', '應收金額'), n = clean_(d.units, 'n', '應繳戶數'), done = clean_(d.done, 'b'), note = clip_(d.note, 200);
+  if (n !== '' && (n < 1 || n > 5000 || n !== Math.floor(n))) throw new Error('應繳戶數要填整數');
+  if (done && due === '') throw new Error('勾「已全部收齊」時，請一併填這一期的應收金額');
+  var f = live_('feefix').filter(function (x) { return x.period === per; })[0], empty = due === '' && n === '' && !done;
+  if (!f && empty) throw new Error('請填應收金額或應繳戶數');
+  var text = empty ? '取消校正' : '應收 ' + (due === '' ? '（照推算）' : due) + '、' + (n === '' ? '戶數照推算' : n + ' 戶') + (done ? '、已全部收齊' : '') + (note ? '　' + note : '');
+  if (f) { f.due = due; f.units = n; f.done = done; f.note = note; f.by = me.name; f.at = now_(); if (empty) f.deleted = now_(); update_('feefix', f); }
+  else f = insert_('feefix', { period: per, due: due, units: n, done: done, note: note, by: me.name, at: now_() });
+  log_(me, '校正管理費期別', 'fees', { id: f.id, title: per }, text);
+  return { msg: empty ? '已取消校正' : '已校正' };
+}
 /** 管理費的合計。
     now    ＝每一期到目前為止：應收、已收、未收、幾戶未繳、手續費。
     months ＝每個月底的狀態：那個月收到多少，加上到月底為止的累計。
-    應收和未繳戶數是推算的：匯入過的報表裡出現過的戶別都算要繳；某一戶在某一期沒繳，就用它最近一期繳的金額當應繳。
+    未繳戶數＝還沒繳清的戶數（只繳一部分也算）；多繳的另外記在 over，不會拿去抵別戶的未繳。
     月份用「入帳日」算，也就是錢進到社區帳戶的那個月，才會和存摺對得起來。 */
 function feeStat_() {
-  var rows = live_('fees'), out = { now: [], months: [] };
-  if (!rows.length) return out;
-  var P = {}, order = [], U = {}, minM = '9999', maxM = today_().slice(0, 7);
-  rows.forEach(function (r) {
-    var p = P[r.period];
-    if (!p) { p = P[r.period] = { period: r.period, ym: periodYm_(r.period), item: feeItem_(r.period), rows: [], unit: {} }; order.push(p); }
-    var m = String(r.inDate).slice(0, 7);
-    p.rows.push({ m: m, unit: r.unit, paid: Number(r.paid) || 0, fee: Number(r.fee) || 0, net: Number(r.net) || 0 });
-    p.unit[r.unit] = (p.unit[r.unit] || 0) + (Number(r.paid) || 0);
-    U[r.unit] = 1;
-    if (m < minM) minM = m;
-    if (m > maxM) maxM = m;
-  });
-  order.sort(function (a, b) { return (a.ym || '9') < (b.ym || '9') ? -1 : (a.ym || '9') > (b.ym || '9') ? 1 : 0; });
-  var units = Object.keys(U);
-  order.forEach(function (p, i) {
-    p.due = 0;
-    units.forEach(function (u) {
-      var a;
-      if (u in p.unit) { p.due += p.unit[u]; return; }
-      for (a = i - 1; a >= 0; a--) if (u in order[a].unit) { p.due += order[a].unit[u]; return; }
-      for (a = i + 1; a < order.length; a++) if (u in order[a].unit) { p.due += order[a].unit[u]; return; }
-    });
-  });
+  var md = feeModel_(), order = md.order, units = md.units, out = { now: [], months: [] };
+  if (!order.length) return out;
+  var minM = '9999', maxM = today_().slice(0, 7);
+  order.forEach(function (p) { p.rows.forEach(function (r) { if (r.m < minM) minM = r.m; if (r.m > maxM) maxM = r.m; }); });
   function snap(p, M) {
-    var s = { period: p.period, item: p.item, ym: p.ym, due: p.due, units: units.length, n: 0, paid: 0, fee: 0, net: 0, cumPaid: 0, cumFee: 0, cumNet: 0 }, seen = {}, k = 0;
+    var s = { period: p.period, item: p.item, ym: p.ym, due: p.due, units: units.length, n: 0, paid: 0, fee: 0, net: 0, cumPaid: 0, cumFee: 0, cumNet: 0,
+              nu: 0, unpaid: 0, over: 0 }, got = {}, k = 0;
     p.rows.forEach(function (r) {
       if (M && r.m > M) return;
       s.cumPaid += r.paid; s.cumFee += r.fee; s.cumNet += r.net;
-      if (!seen[r.unit]) { seen[r.unit] = 1; k++; }
+      if (!(r.unit in got)) { got[r.unit] = 0; k++; }
+      got[r.unit] += r.paid;
       if (r.m === M) { s.n++; s.paid += r.paid; s.fee += r.fee; s.net += r.net; }
     });
-    s.started = k > 0; s.nu = units.length - k; s.unpaid = Math.max(s.due - s.cumPaid, 0);
+    var full = 0;
+    units.forEach(function (u) {
+      var d = p.dueOf[u] || 0, g = got[u] || 0;
+      if (g < d) { s.nu++; s.unpaid += d - g; } else { s.over += g - d; if (g > 0) full++; }
+    });
+    var f = p.fix;
+    if (f) {
+      s.fixed = true; s.fixDue = f.due; s.fixUnits = f.units; if (f.note) s.fixNote = f.note;
+      if (f.units !== '') s.units = Number(f.units);
+      if (f.done || s.cumPaid >= s.due) {
+        if (f.done && s.cumPaid < s.due) { s.done = true; s.seen = s.cumPaid; s.cumPaid = s.due; }   // 更早的報表沒匯入，網站上的明細不完整
+        s.unpaid = 0; s.nu = 0; s.over = Math.max(s.cumPaid - s.due, 0);
+      } else if (f.due !== '' || f.units !== '') {
+        if (f.due !== '') s.unpaid = s.due - s.cumPaid;
+        s.nu = Math.max(1, Math.min(s.units, s.units - full));
+        s.over = 0;
+      }
+    }
+    s.started = k > 0;
     return s;
   }
   out.now = order.map(function (p) { var s = snap(p, ''); delete s.started; return s; });
@@ -1255,6 +1404,53 @@ function feeStat_() {
     });
   }
   return out;
+}
+function periodName_(ym) { return (Number(ym.slice(0, 4)) - 1911) + '/' + Number(ym.slice(5)); }
+/** 給總幹事手動入帳用：某一期還有哪幾戶沒繳清、各差多少，以及已經手動入過的帳。只有登入後能編輯的人拿得到。 */
+function feeUnpaid_(q) {
+  var md = feeModel_(), per = clip_(q.period, 20), out = { periods: md.reg.map(function (p) { return p.period; }).reverse(), list: [], manual: [] };
+  if (md.reg.length) {
+    var next = periodName_(ymAdd_(md.reg[md.reg.length - 1].ym, 1));
+    if (out.periods.indexOf(next) < 0) out.periods.unshift(next);
+  }
+  if (!per) per = md.reg.length ? md.reg[md.reg.length - 1].period : '';
+  out.period = per;
+  var p = md.order.filter(function (x) { return x.period === per; })[0];
+  var f = p && p.fix;
+  out.settled = !!(f && (f.done || (f.due !== '' && p.sum >= Number(f.due))));
+  if (!out.settled) md.units.forEach(function (u) {
+    var d = p ? p.dueOf[u] || 0 : md.usual(u, md.all[u]), g = p ? p.unit[u] || 0 : 0;
+    if (g < d) out.list.push({ unit: u, due: d, paid: g, left: d - g });
+  });
+  out.manual = live_('fees').filter(function (r) { return r.src === '手動'; }).slice(-60).reverse().map(function (r) {
+    return { id: r.id, period: r.period, unit: r.unit, paid: r.paid, date: r.inDate, way: r.way, note: r.note, by: r.by };
+  });
+  return out;
+}
+/** 住戶交現金、或直接匯款到社區帳戶（沒有經過智生活代收），入帳報表裡不會有，由總幹事在這裡補一筆。 */
+function feeManual_(q, me) {
+  var per = clip_(q.period, 20), unit = clip_(q.unit, 40), amt = clean_(q.amount, 'n', '金額'), date = clean_(q.date, 'd', '收款日') || today_(),
+      way = ['現金', '匯款', '其他'].indexOf(q.way) < 0 ? '現金' : q.way, note = clip_(q.note, 200);
+  if (!periodYm_(per)) throw new Error('請選期別');
+  var md = feeModel_();
+  if (md.units.indexOf(unit) < 0) throw new Error('請從名單選戶別');
+  if (!amt || amt > 500000) throw new Error('請填金額');
+  if (date > today_()) throw new Error('收款日不能是未來的日期');
+  var p = md.order.filter(function (x) { return x.period === per; })[0];
+  if (p && p.fix && (p.fix.done || (p.fix.due !== '' && p.sum >= Number(p.fix.due)))) throw new Error('這一期已經全部收齊了，不用再入帳');
+  if (p && (p.unit[unit] || 0) >= (p.dueOf[unit] || 0)) throw new Error('這一戶這一期已經繳清了，不用再入帳');
+  var o = insert_('fees', { period: per, unit: unit, paid: amt, fee: 0, net: amt, payDate: date, inDate: date, way: way, sid: '',
+                            rid: 'M-' + new Date().getTime().toString(36), src: '手動', note: note, by: me.name, at: now_() });
+  log_(me, '手動入帳', 'fees', { id: o.id, title: per + ' ' + unit }, amt + ' 元（' + way + '，' + date + '）' + (note ? '　' + note : ''));
+  return { msg: '已入帳 ' + amt + ' 元' };
+}
+function feeManualDel_(q, me) {
+  var r = find_('fees', q.id, '入帳紀錄');
+  if (r.src !== '手動' || r.deleted) throw new Error('只有手動入帳的紀錄可以在這裡刪除');
+  r.deleted = now_();
+  update_('fees', r);
+  log_(me, '刪除手動入帳', 'fees', { id: r.id, title: r.period + ' ' + r.unit }, r.paid + ' 元');
+  return { msg: '已刪除' };
 }
 
 /* ================= 交接 ================= */
@@ -1277,7 +1473,7 @@ function newTerm_(q, me) {
 
 /* ================= 匯出、匯入、備份 ================= */
 
-var PORTABLE = ['vendors', 'cases', 'quotes', 'comments', 'docs', 'contracts', 'handover', 'tasks', 'repeats', 'ledger', 'fees', 'files', 'logs'];
+var PORTABLE = ['vendors', 'cases', 'quotes', 'comments', 'docs', 'contracts', 'handover', 'tasks', 'repeats', 'ledger', 'fees', 'feefix', 'files', 'logs'];
 function export_() {
   var out = { format: 'community-site-1', at: now_(), settings: getSettings_() };
   PORTABLE.forEach(function (t) { out[t] = strip_(live_(t), t, true); });
