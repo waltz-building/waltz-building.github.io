@@ -278,7 +278,7 @@ var FEE=(function(){
   function merge(A){if(A.length===1)return A[0];if(A.some(function(r){return r.mode!==A[0].mode}))throw new Error('選的檔案種類不一樣，請分開匯入');
     var seen={},items=[],dup=0,warn=[],ok=[];A.forEach(function(r){r.items.forEach(function(x){if(x.rid){if(seen[x.rid]){dup++;return}seen[x.rid]=1}items.push(x)});warn=warn.concat(r.warn);ok=ok.concat(r.ok)});
     if(dup)warn.push('有 '+dup+' 筆在不同檔案裡重複，只算一次。');
-    return{mode:A[0].mode,cols:A[0].cols,items:items,groups:group(items),warn:warn,ok:ok.filter(function(x,i){return ok.indexOf(x)===i}),meta:A.reduce(function(m,r){return m.concat(r.meta)},[])}}
+    return{mode:A[0].mode,cols:A[0].cols,items:items,groups:group(items),warn:warn,ok:A[0].mode==='in'&&A.every(function(r){return r.ok.length>=2})?[A.length+' 份報表的筆數、撥款金額都和表頭寫的相符。']:ok.filter(function(x,i){return ok.indexOf(x)===i}),meta:A.reduce(function(m,r){return m.concat(r.meta)},[])}}
   /** 期別名稱 → 帳上的項目名稱，例如「115/12」「115年12月」→「12月管理費」 */
   function item(name,ym){var m=/(\d{1,2})\s*月/.exec(name||'')||/^\s*\d{2,4}\s*[\/\-.年]\s*(\d{1,2})\s*$/.exec(name||'');return m?(+m[1])+'月管理費':name?(/管理費/.test(name)?name:name+'管理費'):(+String(ym).slice(5))+'月管理費'}
   return{rows:rows,parse:parse,file:file,merge:merge,item:item};
