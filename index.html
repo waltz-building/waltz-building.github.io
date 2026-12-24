@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-1NmAluDicxcQCuCC6w0sn8WVNrLTP5Zv+MAG3JaxLD8=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fXiD4sw/q0aEZ+ZMwhly1iiECJZVhetz7JUolHtnpvI=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -343,8 +343,8 @@ function take(r){
   return r;
 }
 /** 送出寫入。成功後整頁更新。 */
-function send(action,o,msg){
-  document.body.classList.add('busy');toast('處理中…');
+function send(action,o,msg,quiet){
+  if(!quiet){document.body.classList.add('busy');toast('處理中…')}
   return call(action,Object.assign({part:1},o||{})).then(take).then(function(r){done();render();toast(r.msg||msg||'已儲存');return r},function(e){done();throw e});
   function done(){document.body.classList.remove('busy')}
 }
@@ -479,6 +479,7 @@ function pHome(){var d=S.d,E=can('edit'),op=openCases(),mine=op.filter(isMine),r
   ot=d.tasks.filter(function(t){return t.state!=='完工'}).sort(function(a,b){return b.no-a.no}),docs=d.docs.slice().sort(sortDesc('date')).slice(0,3),h='<div class="wrap"><h1 class="vh">總覽</h1><div class="tiles">';
   if(E)h+=tile('#cases',mine.length,'件維修等你處理',mine.length?'var(--s4)':'var(--line)')+tile('#tasks',ot.length,'件待辦','var(--s0)')+tile('#cases',op.length,'件維修進行中','var(--s5)')+tile('#docs',miss||'齊',miss?'份文件還沒上傳':'每月文件都上傳了',miss?'var(--chop)':'var(--s7)')+'</div>'+(mine.length?sec('等你處理',rows(mine.map(caseRow).join(''))):'');
   else{h+=tile('#cases',op.length,'件維修進行中','var(--s5)')+tile('#tasks',ot.length,'件待辦','var(--s0)')+tile('tell','＋','回報問題','var(--ink)',1)+'</div>';rest=op}
+  rest=rest.concat(d.cases.filter(function(c){return c.hold==='暫緩'&&c.stage!=='結案'}).sort(sortDesc('reportDate')));
   h+=(rest.length?sec('進行中的維修',rows(rest.map(caseRow).join(''))):'')+sec('待辦',rows(ot.slice(0,3).map(taskRow).join(''),'沒有待辦事項。'),'<a href="#tasks">全部 '+ot.length+' 件</a>')+(R.length?sec('提醒',rows(R.map(function(x){return'<a class="row" href="'+x[0]+'">'+esc(x[1])+'</a>'}).join(''))):'');
   if(!E)h+=sec('最新文件',rows(docs.map(docRow).join(''),'還沒有文件。'),'<a href="#docs">全部</a>');
   return h+'<div class="more">'+['sop:處理流程','handover:交接'].concat(can('admin')?['admin:管理']:[]).map(function(x){x=x.split(':');return'<button type="button" data-do="nav" data-id="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>'+'</div>'}
@@ -488,7 +489,7 @@ function docRow(x){var m=DOCT.indexOf(x.type)>=0&&x.ym;return'<button type="butt
 /* ---------- 維修 ---------- */
 function pCases(){var f=S.filter,q=words(f.q).toLowerCase(),L=S.d.cases.filter(function(c){
     if(f.st==='open'&&!isOpen(c)||f.st==='done'&&c.stage!=='結案')return false;
-    return!q||words([c.no,c.title,c.trade,c.place,c.equip,c.desc,c.result,c.spec,vname(c.vendorId)].join('')).toLowerCase().indexOf(q)>=0}).sort(sortDesc('reportDate'));
+    return!q||words([c.no,c.title,c.trade,c.place,c.equip,c.desc,c.result,c.spec,vname(c.vendorId)].join('')).toLowerCase().indexOf(q)>=0}).sort(function(a,b){return(a.hold?1:0)-(b.hold?1:0)||sortDesc('reportDate')(a,b)});
   var sum=L.reduce(function(s,c){return s+(c.actual===''?0:c.actual)},0);
   return'<div class="wrap"><div class="head"><h1>維修</h1>'+(can('edit')?btn('newcase','＋ 通報','','go'):btn('tell','回報問題','','go'))+'</div><div class="seg">'+[['open','進行中'],['done','已結案'],['all','全部']].map(function(x){return'<button type="button" data-do="st" data-id="'+x[0]+'" class="'+(f.st===x[0]?'on':'')+'">'+x[1]+'</button>'}).join('')+'</div>'+
   '<input id="fq" type="search" aria-label="搜尋" placeholder="搜尋設備、位置、類別或廠商" value="'+esc(f.q)+'"><p class="count">'+L.length+' 件'+(sum?'，實付合計 '+money(sum):'')+'</p>'+rows(L.map(caseRow).join(''),'沒有符合的紀錄。')+'</div>'}
@@ -499,11 +500,11 @@ function nextBox(c){
   if(c.hold)return'<section class="next" style="'+sc(c)+'"><h2>'+esc(c.hold)+'中</h2>'+(can('edit')?'<div class="acts">'+btn('resume','恢復進行',c.id,'go')+lk('more','其他',c.id)+'</div>':'')+'</section>';
   var g=c.gate,left=g.filter(function(x){return!x.ok}).length,t=c.tier,A=can('approve'),res=c.src==='住戶'&&c.stage==='通報',p='',b;
   var title=res?'住戶回報，先確認':{通報:'先把狀況寫清楚',規格:'詢價前，先寫清楚要什麼',詢價:'詢價與比價',核定:A?'等你核定':'等主委核定',施工:'安排施工',驗收:'驗收'}[c.stage];
-  if(res)p='確認屬實就補上類別，往下一步。不處理的話，到「其他」選暫緩或取消。';
+  if(res)p='確認屬實就補上類別，往下一步。先不處理就按「暫緩」；不處理了，到「其他」取消。';
   if(c.stage==='詢價'||c.stage==='核定')p=!S.d.me?'報價金額在核定後公開。':t.amount===''?'還沒有報價，先準備 '+t.quotes+' 家。':money(t.amount)+'：要 '+t.quotes+' 家報價，'+APPROVE[t.approve]+'。';
   if(c.stage==='核定')b=A?btn('approve','核定',c.id,'go')+btn('back','退回',c.id):btn('summary','複製摘要給委員會',c.id);
   else b=(si(c)>=4&&!c.approvedAt&&c.chosen&&A?btn('approve','補核定',c.id,'go'):'')+btn('advance',c.stage==='驗收'?'結案':'進入'+S.d.stages[si(c)+1],c.id,left?'':'go')+(c.stage==='詢價'?btn('ask','複製詢價單',c.id):'')+(c.urgency==='緊急'&&si(c)<4?btn('urgent','先搶修',c.id,'warn'):'');
-  return'<section class="next" style="'+sc(c)+'"><h2>'+title+'</h2>'+(p?'<p>'+p+'</p>':'')+(c.stage==='核定'?'':'<div class="gate">'+g.map(function(x){return can('edit')?'<button type="button" class="'+(x.ok?'y':'')+'" data-do="gate" data-id="'+c.id+'/'+x.a+'">'+esc(x.t)+'</button>':'<span class="'+(x.ok?'y':'')+'">'+esc(x.t)+'</span>'}).join('')+'</div>')+(can('edit')?'<div class="acts">'+b+lk('more','其他',c.id)+'</div>':'')+'</section>'}
+  return'<section class="next" style="'+sc(c)+'"><h2>'+title+'</h2>'+(p?'<p>'+p+'</p>':'')+(c.stage==='核定'?'':'<div class="gate">'+g.map(function(x){return can('edit')?'<button type="button" class="'+(x.ok?'y':'')+'" data-do="gate" data-id="'+c.id+'/'+x.a+'">'+esc(x.t)+'</button>':'<span class="'+(x.ok?'y':'')+'">'+esc(x.t)+'</span>'}).join('')+'</div>')+(can('edit')?'<div class="acts">'+b+btn('pause','暫緩',c.id)+lk('more','其他',c.id)+'</div>':'')+'</section>'}
 
 function quotesSec(c){var L=quotesOf(c,'廠商'),W=quotesOf(c,'網路'),low=L.length?total(L[0]):'',E=can('edit')&&!c.approvedAt&&c.stage!=='結案'&&si(c)>=2;
   if(!L.length&&!W.length&&!E)return S.d.me||si(c)<2||c.stage==='結案'?'':sec('報價','<p class="mute">詢價中。為了避免廠商互相知道價錢，核定後才會公開。</p>');
@@ -783,7 +784,7 @@ var DO={
   if(DO[k])DO[k](id)},
  more:function(id){var c=by('cases',id),L=[];
   if(si(c)>=2&&c.stage!=='結案')L.push(['ask','複製詢價單'],['summary','複製摘要給委員會']);
-  if(c.stage!=='結案'&&!c.hold)L.push(['jump','跳到其他階段'],['hold','暫緩或取消']);
+  if(c.stage!=='結案'&&!c.hold)L.push(['jump','跳到其他階段'],['hold','取消這件']);
   if(si(c)>0&&c.stage!=='核定'&&(can('approve')||!c.approvedAt&&c.stage!=='結案'))L.push(['back','退回前面階段']);
   if(can('admin'))L.push(['del','刪除這件','cases/'+id]);
   open('其他',L.length?'<div class="rows">'+L.map(function(x){return'<button type="button" class="row" data-do="'+x[0]+'" data-id="'+(x[2]||id)+'">'+x[1]+'</button>'}).join('')+'</div>':'<p class="mute">這個階段沒有其他操作。</p>')},
@@ -884,13 +885,15 @@ var DO={
  approve:function(id){var c=by('cases',id),t=c.tier,q=by('quotes',c.chosen),need=t.approve==='committee'||t.approve==='owners',bad=S.d.comments.filter(function(m){return m.caseId===id&&m.stance==='有疑慮'});
   form(si(c)>=4?'補核定':'核定',[['h','<div><p><b>'+esc(q?q.vendor:'')+'　'+money(t.amount)+'</b></p><p class="pre">'+esc(c.reason)+'</p>'+(c.exception?'<p class="bad pre">未照流程：'+esc(c.exception)+'</p>':'')+(bad.length?'<p class="bad">'+bad.map(function(m){return esc(m.by+'有疑慮：'+m.text)}).join('<br>')+'</p>':'')+'</div>','html'],['basis',t.approve==='owners'?'區權會決議或規約依據':'會議決議','text',{req:need,hint:need?'這個金額需要決議，請寫哪一次會議、第幾案。':'有會議決議就填，沒有可以留白。',list:S.d.docs.filter(function(d){return/會議記錄|區權會/.test(d.type)}).sort(sortDesc('date')).slice(0,12).map(function(d){return(rocym(d.ym)||roc(d.date))+' '+d.type})}]],{},function(o){return send('approve',{id:id,rev:c.rev,basis:o.basis},'已核定')},'核定 '+money(t.amount))},
  back:function(id){var c=by('cases',id);form('退回',[['to','退回到','sel',{opts:S.d.stages.slice(0,si(c)).reverse()}],['note','原因','area',{req:1,hint:'寫清楚要補什麼，對方才知道怎麼做。'}]],{},function(o){return send('back',{id:id,rev:c.rev,to:o.to,note:o.note},'已退回')},'退回')},
- hold:function(id){var c=by('cases',id);form('暫緩或取消',[['value','改成','sel',{opts:['暫緩','取消']}],['note','原因','area',{req:1}]],{},function(o){return send('hold',{id:id,rev:c.rev,value:o.value,note:o.note})})},
+ pause:function(id){var c=by('cases',id);form('暫緩',[['h','<p class="hint" style="margin-top:0">目前在「'+esc(c.stage)+'」。暫緩後會排到清單最下面，按「恢復進行」就回到這一步。</p>','html'],['note','原因','area',{hint:'可以不寫。寫了，之後接手的人才知道為什麼先停。'}]],{},function(o){return send('hold',{id:id,rev:c.rev,value:'暫緩',note:o.note},'已暫緩')},'暫緩')},
+ hold:function(id){var c=by('cases',id);form('取消這件',[['note','原因','area',{req:1}]],{},function(o){return send('hold',{id:id,rev:c.rev,value:'取消',note:o.note},'已取消')},'取消這件')},
  resume:function(id){act('hold',{id:id,value:''},'已恢復')},
  urgent:function(id){var c=by('cases',id);form('緊急搶修',[['h','<p>會直接進入施工。結案前仍要補上報價和核定。</p>','html'],['note','為什麼不能等','area',{req:1}]],{},function(o){return send('urgent',{id:id,rev:c.rev,note:o.note},'已進入施工')},'開始搶修')},
  work:function(id){var c=by('cases',id);form('施工安排',[['vendorId','施作廠商','sel',{opts:[['','請選擇']].concat(S.d.vendors.map(function(v){return[v.id,v.name]}))}],['workDate','施工日','date'],['note','內部備註','area']],c,function(o){return saveCase(c,o)})},
  finish:function(id){var c=by('cases',id);form('驗收結果',[['h',(c.accept?'<div class="panel plain"><b>當初寫的驗收標準</b><p class="pre">'+esc(c.accept)+'</p></div>':''),'html'],['doneDate','完工日','date',{req:1}],['result','驗收結果','area',{hint:'對照標準逐項寫。'}],['actual','實付金額','num',{hint:c.approvedAmount!==''?'核定金額是 '+money(c.approvedAmount)+'。請款單每一項都要在原報價單找得到。':''}],['overrun','和核定金額不同的原因','area'],['',[['warrantyEnd','保固到期日','date'],['payDate','付款日','date']],'two'],['noWarranty','這件沒有保固','check'],['note','內部備註','area']],Object.assign({},c,{doneDate:c.doneDate||today()}),function(o){return saveCase(c,o)})},
  up:function(p){var a=p.split('/');form('上傳',[['files','選擇檔案','file',{req:1,many:1,accept:a[2]==='before'||a[2]==='after'?'image/*':''}]],{},function(o){return upload(o.files,a[0],a[1],a[2])},'上傳')},
- delfile:function(id){var f=by('files',id);ask('移除檔案','「'+f.name+'」會從網站移除，原檔仍留在雲端硬碟。','移除',function(){return send('delFile',{id:id},'已移除')},1)},
+ delfile:function(id){var f=by('files',id);ask('移除檔案','「'+f.name+'」會從網站移除，原檔仍留在雲端硬碟。','移除',function(){var keep=S.d.files;S.d.files=keep.filter(function(x){return x.id!==id});close(true);render();toast('移除中…');
+   send('delFile',{id:id},'已移除',1).catch(function(e){S.d.files=keep;render();toast('沒有移除成功：'+e.message)});return'keep'},1)},
  del:function(p){var a=p.split('/'),x=by(a[0],a[1]);ask('刪除','「'+(x.title||x.name||x.item||x.vendor)+'」會從網站移除，之後還可以在「管理」還原。','刪除',function(){return send('trash',{table:a[0],id:a[1]},'已刪除').then(function(){if(a[0]==='cases')go('#cases');if(a[0]==='vendors')go('#vendors')})},1)},
  restore:function(p){var a=p.split('/');act('restore',{table:a[0],id:a[1]},'已還原')},
  newdoc:function(p){var a=(p||'').split('/');if(a[0]==='收支明細'&&a[1])return DO.book(a[1]);docForm({type:a[0]||'會議記錄',ym:a[1]||(p?'':today().slice(0,7)),date:today(),vis:true})},editdoc:function(id){docForm(by('docs',id))},

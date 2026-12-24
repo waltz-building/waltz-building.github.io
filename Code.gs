@@ -344,6 +344,7 @@ function flush_() {
   if (!d.length) return;
   cdel_(['L_pub', 'L_mem', 'L_adm']);
   if (DIRTY_.fees || DIRTY_.feefix) cdel_(['fee_' + today_().slice(0, 7)]);
+  if (DIRTY_.members) cdel_(table_('members').rows.map(function (r) { return 'W_' + r.id; }));
 }
 
 function props_() {
@@ -414,6 +415,7 @@ function cell_(v, type, tz) {
 function write_(t, o) {
   var add = !o._row, T = add && t === 'logs' ? headOnly_(t) : table_(t), raw = (o._raw || T.head.map(function () { return ''; })).slice();
   DIRTY_[t] = 1;
+  if (t === 'files' && (o.ref === 'cases' || o.ref === 'quotes')) DIRTY_.cases = 1;   // 案件缺不缺照片會跟著變
   while (raw.length < T.head.length) raw.push('');
   // 沒動到的自訂欄位原樣保留
   T.cols.forEach(function (c) {
@@ -537,8 +539,14 @@ function whoIs_(token) {
   if (!raw) return null;
   var s = JSON.parse(raw);
   if (s.e < new Date().getTime()) { prop_('s_' + sha_(token), null); return null; }
-  var m = live_('members').filter(function (r) { return r.id === s.u && r.active; })[0];
-  return m && ROLES[m.role] ? m : null;
+  // 登入者是誰也放快取，開網頁時就不必為了查名單去開試算表。名單一有變動就清掉。
+  var ck = 'W_' + s.u, cs = CACHE_OFF ? null : cget_(ck), m = null;
+  if (cs) { try { m = JSON.parse(cs); } catch (e) { m = null; } }
+  if (m) return m.active && ROLES[m.role] ? m : null;
+  m = live_('members').filter(function (r) { return r.id === s.u && r.active; })[0];
+  if (!m || !ROLES[m.role]) return null;
+  if (!CACHE_OFF) cput_(ck, JSON.stringify({ id: m.id, name: m.name, title: m.title, email: m.email, role: m.role, active: m.active, term: m.term }), CACHE_SECONDS);
+  return m;
 }
 function startSession_(m) {
   var all = props_(), t = new Date().getTime();
@@ -749,7 +757,7 @@ function loadCached_(me, rc) {
 /** 寫入之後只回「這次改到的部分」，網頁自己併回去，不必整份重讀。 */
 function part_(me) {
   var D = DIRTY_, only = {}, P = {};
-  if (D.cases || D.quotes || D.files) only.cases = 1;
+  if (D.cases || D.quotes) only.cases = 1;
   ['quotes', 'files', 'docs', 'contracts', 'vendors', 'tasks', 'repeats', 'handover', 'ledger', 'comments', 'members'].forEach(function (k) { if (D[k]) only[k] = 1; });
   if (D.fees || D.feefix) only.fee = 1;
   var full = load_(me, '', only);
@@ -1073,7 +1081,7 @@ function hold_(q, me) {
   var c = getCase_(q), v = String(q.value || ''), note = clip_(q.note, 1000);
   if (['', '暫緩', '取消'].indexOf(v) < 0) throw new Error('狀態不正確');
   if (c.stage === '結案') throw new Error('這件已經結案');
-  if (v && !note) throw new Error('請寫原因');
+  if (v === '取消' && !note) throw new Error('請寫原因');   // 暫緩隨時可以按，原因可以不寫
   c.hold = v;
   update_('cases', c);
   syncFiles_('cases', c.id);
