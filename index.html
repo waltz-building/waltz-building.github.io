@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-G8tYeFzR7yzGyoIpJ+VcufrrRAbDONANa3e+CyH0aNU=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-94Y/2jG6oooqIPzKg0+ZGUaqseP2L7yfReWoWEWUjAA=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -194,15 +194,26 @@ details ul{margin:0;padding-left:1.3em}
 .bar{height:10px;border-radius:2px;background:var(--line);overflow:hidden;margin:8px 0 14px}.bar i{display:block;height:100%;background:var(--ok)}
 #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:4px;padding:11px 18px;z-index:99;max-width:90vw;font-weight:700}
 .busy{opacity:.55;pointer-events:none}
+/* 等待時的回饋：最上面的進度線、轉圈、按下去的手感 */
+#bar{position:fixed;left:0;right:0;top:0;height:3px;z-index:100;overflow:hidden;background:var(--line)}
+#bar::after{content:"";position:absolute;top:0;bottom:0;left:0;width:38%;background:var(--ink);animation:bar 1.1s ease-in-out infinite}
+@keyframes bar{from{transform:translateX(-100%)}to{transform:translateX(264%)}}
+.ld{display:inline-flex;align-items:center;gap:9px;font-weight:700}
+.spin{flex:none;width:16px;height:16px;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.slow{opacity:0;animation:late .01s 4s forwards}@keyframes late{to{opacity:1}}
+.btn:active,.link:active,nav a:active,#who:active,button.row:active,a.row:active{transform:translateY(1px);filter:brightness(.93)}
+.btn.go[disabled]{opacity:.75}input[readonly]{background:var(--paper);color:var(--mute)}
 .gatebox{max-width:460px;margin:48px auto;padding:0 14px}.gatebox form{display:grid;gap:14px;margin-top:20px}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}.slow{opacity:1}#bar::after{width:100%;opacity:.6}}
 @media print{header,nav,#demo,.btn,.acts,.link,#toast,select,.noprint{display:none!important}body{font-size:11pt;background:#fff}main{padding:0}.wrap{max-width:none}.sign{display:flex;justify-content:space-around;margin-top:48px}.lt,.tot>div{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 </style>
 </head>
 <body>
+<div id="bar" role="progressbar" aria-label="處理中" hidden></div>
 <header><div class="wrap top"><a class="brand" href="#home"><span class="beat" aria-hidden="true"><i></i><i></i><i></i></span><span id="brand">圓舞曲大樓</span></a><button id="who">登入</button></div></header>
 <nav aria-label="主選單"><div class="wrap" id="nav"></div></nav>
-<main id="main"><div class="gatebox"><p>讀取中…</p></div></main>
+<main id="main"><div class="gatebox"><p class="ld"><i class="spin" aria-hidden="true"></i>讀取中…</p><p class="hint slow" style="margin-top:8px">比平常久一點，請再等幾秒。</p></div></main>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" hidden></div>
 <script src="config.js"></script>
@@ -342,11 +353,20 @@ function isOpen(c){return c.stage!=='結案'&&c.hold!=='取消'}
 function warranty(c){return c.warrantyEnd&&days(c.warrantyEnd)>=0}
 
 /* ---------- 連線 ---------- */
-function call(action,o){
-  var body=Object.assign({action:action,token:S.token,rc:S.rc},o||{});
-  if(DEMO)return new Promise(function(r){setTimeout(function(){r(JSON.parse(window.doPost({postData:{contents:JSON.stringify(body)}}).s))},60)});
-  return fetch(API,{method:'POST',body:JSON.stringify(body)}).then(function(r){return r.json()},function(){throw new Error('連不上，請檢查網路後再試一次')});
+var pend=0,barT;
+/* 最上面那條進度線：有連線在跑就出現，按了東西馬上看得到有反應 */
+function bar(d){pend=Math.max(0,pend+d);var b=$('#bar');if(!b)return;clearTimeout(barT);if(!pend)b.hidden=true;else if(b.hidden)barT=setTimeout(function(){b.hidden=false},120)}
+function wait(t){return'<span class="ld"><i class="spin" aria-hidden="true"></i>'+t+'</span>'}
+/** quiet＝在背景做的事（例如先請後台把資料備好），不顯示進度線 */
+function call(action,o,quiet){
+  var body=Object.assign({action:action,token:S.token,rc:S.rc},o||{}),p;
+  if(DEMO)p=new Promise(function(r){setTimeout(function(){r(JSON.parse(window.doPost({postData:{contents:JSON.stringify(body)}}).s))},window.DEMO_DELAY||60)});
+  else p=fetch(API,{method:'POST',body:JSON.stringify(body)}).then(function(r){return r.json()},function(){throw new Error('連不上，請檢查網路後再試一次')});
+  if(quiet)return p;
+  bar(1);return p.then(function(r){bar(-1);return r},function(e){bar(-1);throw e});
 }
+/* 停在「輸入通行碼」或「登入」畫面時，先請後台把資料備好；等人輸入完，進去就快。一分鐘內不重複 */
+function warm(k,who){if(DEMO||Date.now()-(S['w'+k]||0)<6e4)return;S['w'+k]=Date.now();who.forEach(function(w){call('warm',{who:w},true).catch(function(){})})}
 function take(r){
   if(!r.ok){if(r.needLogin){S.token='';mem.set('token','');load()}throw new Error(r.error||'發生錯誤')}
   if(r.token){S.token=r.token;if(!DEMO)mem.set('token',r.token)}
@@ -365,9 +385,9 @@ function load(){
   if(!S.d){var c=!S.token&&mem.get('pub');if(c&&!DEMO){try{S.d=JSON.parse(c);render()}catch(e){}}}
   return call('load').then(function(r){
     if(r.ok&&S.token&&!r.me&&!DEMO){S.token='';mem.set('token','')}
-    if(r.locked){S.d=r;mem.set('pub','')}else take(r);
-    render();autoUrl();
-  }).catch(function(e){if(S.d&&S.d.cases)toast(e.message);else $('#main').innerHTML='<div class="gatebox"><h1>暫時打不開</h1><p>'+esc(e.message)+'</p><div class="acts"><button class="btn go" data-do="reload">再試一次</button></div></div>'});
+    if(r.locked){S.d=r;mem.set('pub','');if(r.badCode){S.rc='';mem.set('rc','')}}else{take(r);if(S.rc)mem.set('rc',S.rc);S.try=''}
+    S.gerr='';render();autoUrl();
+  }).catch(function(e){if(S.d&&S.d.cases)toast(e.message);else if(S.d&&S.d.locked){S.gerr=e.message;S.rc='';mem.set('rc','');render()}else $('#main').innerHTML='<div class="gatebox"><h1>暫時打不開</h1><p>'+esc(e.message)+'</p><div class="acts"><button class="btn go" data-do="reload">再試一次</button></div></div>'});
 }
 var tt;function toast(m){var t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(function(){t.hidden=true},Math.max(2600,m.length*130))}
 
@@ -791,19 +811,26 @@ function pAdmin(){if(!can('admin'))return pHome();var d=S.d,s=d.settings,st=d.st
   '<details><summary>最近的操作紀錄</summary><ul class="log">'+d.logs.slice(-60).reverse().map(function(l){return'<li><b>'+esc(l.act)+'</b> '+esc(l.title)+' <span class="small mute">'+esc(l.who+' '+roc(l.at)+l.at.slice(10))+'</span>'+(l.text?'<p class="small pre">'+esc(l.text)+'</p>':'')+'</li>'}).join('')+'</ul></details></section></div>'}
 
 /* ---------- 登入與通行碼 ---------- */
-function pLocked(){return'<div class="gatebox"><h1>'+esc(S.d.settings.siteName)+'</h1><p style="margin-top:10px">請輸入住戶通行碼。通行碼公布在社區群組或電梯公告，輸入一次後這支手機會記住。</p><form id="rcf"><label class="f">通行碼<input id="rc" autocomplete="off" required></label>'+(S.d.badCode?'<p class="err">通行碼不對，請再試一次。</p>':'')+'<button class="btn go">進入</button></form><div class="acts"><button class="link" data-do="login">委員與總幹事登入</button></div></div>'}
+function pLocked(){var bad=S.gerr||(S.d.badCode?'通行碼不對，請再試一次。':'');
+  return'<div class="gatebox"><h1>'+esc(S.d.settings.siteName)+'</h1><p style="margin-top:10px">請輸入住戶通行碼。通行碼公布在社區群組或電梯公告，輸入一次後這支手機會記住。</p><form id="rcf"><label class="f">通行碼<input id="rc" value="'+esc(S.try||'')+'" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" required></label><p class="err" id="rce" role="alert"'+(bad?'':' hidden')+'>'+esc(bad)+'</p><button class="btn go" id="rcb">進入</button><p class="hint" id="rcw" role="status" hidden>正在打開社區資料。<span class="slow">比平常久一點，請再等幾秒。</span></p></form><div class="acts"><button class="link" data-do="login">委員與總幹事登入</button></div></div>'}
+function unlock(e){e.preventDefault();var i=$('#rc'),b=$('#rcb'),v=i.value.trim();if(!v||S.wait)return;
+  S.wait=1;S.rc=S.try=v;S.gerr='';i.readOnly=true;b.disabled=true;b.innerHTML=wait('確認中…');$('#rce').hidden=true;$('#rcw').hidden=false;
+  var fin=function(){S.wait=0;var n=$('#rc');if(n){n.focus();n.select()}};load().then(fin,fin)}
 function inApp(){return/Line\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(navigator.userAgent)}
 var gsiP;function gsi(){return gsiP||(gsiP=new Promise(function(ok,no){var s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=ok;s.onerror=function(){gsiP=null;no()};document.head.appendChild(s)}))}
 /** 委員用自己的 Google 帳號登入。第一次登入只會送出申請，主委核准後才有權限。 */
 function login(){if(S.d.me)return menu();
   if(DEMO)return open('登入','<p>試用版不用登入，請用最上方的選單切換身分。</p><p class="hint" style="margin-top:10px">正式上線後，總幹事和委員要用 Google 帳號登入，第一次登入要等主委核准。住戶不用登入就能看公開的內容，也能回報問題。</p>');
   var cid=S.d.settings.googleClientId;
-  open('委員登入','<p>總幹事和委員需要登入，請用自己的 Google 帳號。第一次登入會送出申請，主委核准後就能使用。</p>'+(inApp()?'<p class="err" style="margin-top:12px">LINE 裡面開的網頁不能用 Google 登入。請點右上角選單，選「使用預設瀏覽器開啟」。</p>':'')+'<div id="gbtn" style="margin-top:18px;min-height:44px">'+(cid?'<span class="mute">讀取中…</span>':'<span class="bad">還沒設定 Google 登入，請聯絡主委。</span>')+'</div><p class="hint" style="margin-top:16px">住戶不用登入就能看公開的內容，也能回報問題。</p>');
+  open('委員登入','<p>總幹事和委員需要登入，請用自己的 Google 帳號。第一次登入會送出申請，主委核准後就能使用。</p>'+(inApp()?'<p class="err" style="margin-top:12px">LINE 裡面開的網頁不能用 Google 登入。請點右上角選單，選「使用預設瀏覽器開啟」。</p>':'')+'<div id="gbtn" style="margin-top:18px;min-height:44px">'+(cid?wait('讀取中…'):'<span class="bad">還沒設定 Google 登入，請聯絡主委。</span>')+'</div><p class="err" id="gmsg" role="alert" style="margin-top:12px" hidden></p><p class="hint" style="margin-top:16px">住戶不用登入就能看公開的內容，也能回報問題。</p>');
   if(!cid)return;
+  warm('i',['mem','adm']);gbtn(cid)}
+function gbtn(cid){
   gsi().then(function(){var n=$('#gbtn');if(!n)return;google.accounts.id.initialize({client_id:cid,callback:onCred,ux_mode:'popup',auto_select:false});n.innerHTML='';google.accounts.id.renderButton(n,{theme:'outline',size:'large',text:'signin_with',shape:'rectangular',locale:'zh-TW',width:260})},function(){var n=$('#gbtn');if(n)n.innerHTML='<span class="bad">連不上 Google，請檢查網路後再試。</span>'})}
-function onCred(r){call('glogin',{credential:r.credential}).then(function(x){
+function onCred(r){var n=$('#gbtn'),m=$('#gmsg');if(n)n.innerHTML=wait('登入中，請稍等…')+'<span class="hint slow" style="display:block;margin-top:6px">比平常久一點，請再等幾秒。</span>';if(m)m.hidden=true;
+  call('glogin',{credential:r.credential}).then(function(x){
     if(x.ok&&x.pending)return open('已送出申請','<p>'+esc(x.name)+'（'+esc(x.email)+'）</p><p style="margin-top:10px">主委核准後，再回來按一次「登入」就可以了。</p>');
-    take(x);mem.set('pub','');close(true);go('#home');render();autoUrl();toast('已登入')}).catch(function(e){toast(e.message)})}
+    take(x);mem.set('pub','');close(true);go('#home');render();autoUrl();toast('已登入')}).catch(function(e){var m=$('#gmsg');if(!m)return toast(e.message);m.textContent=e.message;m.hidden=false;gbtn(S.d.settings.googleClientId)})}
 function menu(){var m=S.d.me;open(m.name,'<p class="mute">'+esc(m.title||m.roleLabel)+'</p><div class="rows" style="margin-top:14px">'+navRow('sop','處理流程')+navRow('handover','交接')+(can('admin')?navRow('admin','管理'):'')+'<button type="button" class="row" data-do="logout">登出</button><button type="button" class="row" data-do="logoutall">登出所有裝置<span class="sub" style="display:block;font-weight:400">手機掉了、或在別人的電腦登入過時用</span></button></div>')}
 function autoUrl(){if(!DEMO&&can('admin')&&!S.d.settings.siteUrl&&!S.urlSent){S.urlSent=1;call('settings',{data:{siteUrl:location.origin+location.pathname}})}}
 
@@ -999,7 +1026,7 @@ function render(){
   document.title=d.settings.siteName+'｜維修與文件';$('#brand').textContent=d.settings.siteName;$('#who').textContent=d.me?d.me.name:'登入';
   var N=[['home','首頁'],['tasks','待辦'],['cases','維修'],['money','收支'],['docs','文件'],['vendors','廠商']];$('#nav').innerHTML=d.locked?'':N.map(function(x){var on=x[0]===p||p==='case'&&x[0]==='cases'||p==='vendor'&&x[0]==='vendors'||p==='ledger'&&x[0]==='money';return'<a href="#'+x[0]+'"'+(on?' class="on" aria-current="page"':'')+'>'+x[1]+'</a>'}).join('');$('nav').hidden=!!d.locked;
   var M=$('#main');
-  if(d.locked){M.innerHTML=pLocked();$('#rcf').onsubmit=function(e){e.preventDefault();S.rc=$('#rc').value.trim();mem.set('rc',S.rc);load()};return}
+  if(d.locked){M.innerHTML=pLocked();$('#rcf').onsubmit=unlock;warm('p',['pub']);return}
   M.innerHTML=p==='case'?pCase(m[2]):p==='vendor'?pVendor(m[2]):p==='ledger'?pLedger(m[2]):({money:pMoney,tasks:pTasks,cases:pCases,docs:pDocs,vendors:pVendors,sop:pSop,rules:pRules,handover:pHand,admin:pAdmin}[p]||pHome)();
   lazy();if(p==='handover')calendar();if(p==='money')lchart();if(h!==last){scrollTo(0,0);last=h}
 }
@@ -1011,6 +1038,7 @@ var comp=false;document.addEventListener('compositionstart',function(){comp=true
 document.addEventListener('input',function(e){if(e.target.id==='fq'&&!comp)search(e.target)});
 function search(t){S.filter.q=t.value;var p=t.selectionStart;render();var n=$('#fq');n.focus();n.setSelectionRange(p,p)}
 $('#who').onclick=login;
+$('#who').addEventListener('pointerdown',function(){if(!DEMO&&S.d&&!S.d.me&&S.d.settings.googleClientId)gsi().catch(function(){})});
 window.SITE={S:S,load:load,go:go};
 if(DEMO)return;
 if(INFRAME){document.body.innerHTML='<div class="gatebox"><h1>請直接開啟網站</h1><p>為了安全，這個網站不能嵌在別的網頁裡面。</p></div>';return}
