@@ -192,7 +192,7 @@ function doPost(e) {
     var me = whoIs_(q.token);
     if (!me && !anonOk_()) return json_({ ok: false, busy: true, error: '現在同時使用的人太多，請一分鐘後再試' });
 
-    if (q.action === 'load') return json_(load_(me, q.rc));
+    if (q.action === 'load') return json_(loadCached_(me, q.rc));
     if (q.action === 'glogin') return json_(glogin_(q));
     if (q.action === 'report') return json_(publicReport_(q));
     if (q.action === 'logout') { if (me) prop_('s_' + sha_(q.token), null); return json_({ ok: true }); }
@@ -210,14 +210,18 @@ function doPost(e) {
     need_(me, w.perm);
     var res = lock_(function () { return w.fn(q, me) || {}; });
     if (w.raw) { res.ok = true; return json_(res); }
-    var out = load_(me, q.rc);
+    // 網頁說它只要「有變的部分」時，只回這次改到的資料；刪除、還原、設定這類牽涉很廣的才整份重給
+    var out = q.part && !FULL_AFTER[q.action] && !DIRTY_.settings && !DIRTY_.props ? part_(me) : load_(me, q.rc);
     if (res.id) out.id = res.id;
     if (res.msg) out.msg = res.msg;
     return json_(out);
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message ? err.message : err) });
+  } finally {
+    flush_();
   }
 }
+var FULL_AFTER = { trash: 1, restore: 1, settings: 1, importData: 1, newTerm: 1, member: 1, reject: 1 };
 
 var WRITES = {
   save:       { perm: 'edit',    fn: function (q, me) { return save_(q, me); } },
@@ -308,8 +312,39 @@ function clean_(v, type, label) {
 
 /* ================= 試算表存取 ================= */
 
-var MEMO_ = {}, PROPS_ = null;
-function resetMemo_() { MEMO_ = {}; PROPS_ = null; }
+var MEMO_ = {}, PROPS_ = null, DIRTY_ = {}, NEWLOGS_ = [];
+var CACHE_OFF = false;       // 測試或除錯時可以關掉快取
+var CACHE_SECONDS = 300;     // 整頁資料的快取時間。直接在試算表改資料，最慢這麼久後網站才會跟上
+function resetMemo_() { MEMO_ = {}; PROPS_ = null; DIRTY_ = {}; NEWLOGS_ = []; }
+
+/* ---------- 快取：算好的整頁資料先放著，沒有人改就不必每次重讀十幾張工作表 ---------- */
+var CHUNK_ = 30000;
+function cput_(k, s, ttl) {
+  try {
+    var c = CacheService.getScriptCache(), n = Math.ceil(s.length / CHUNK_) || 1, m = {};
+    for (var i = 0; i < n; i++) m[k + '_' + i] = s.substr(i * CHUNK_, CHUNK_);
+    m[k] = String(n);
+    c.putAll(m, ttl);
+  } catch (e) { /* 放不進去就當作沒有快取 */ }
+}
+function cget_(k) {
+  try {
+    var c = CacheService.getScriptCache(), n = Number(c.get(k)), keys = [], s = '';
+    if (!n) return null;
+    for (var i = 0; i < n; i++) keys.push(k + '_' + i);
+    var m = c.getAll(keys);
+    for (i = 0; i < n; i++) { if (m[keys[i]] == null) return null; s += m[keys[i]]; }
+    return s;
+  } catch (e) { return null; }
+}
+function cdel_(keys) { try { CacheService.getScriptCache().removeAll(keys); } catch (e) { /* 忽略 */ } }
+/** 這次連線有改到資料，就把快取清掉，下一個人拿到的一定是新的。 */
+function flush_() {
+  var d = Object.keys(DIRTY_);
+  if (!d.length) return;
+  cdel_(['L_pub', 'L_mem', 'L_adm']);
+  if (DIRTY_.fees || DIRTY_.feefix) cdel_(['fee_' + today_().slice(0, 7)]);
+}
 
 function props_() {
   if (!PROPS_) PROPS_ = PropertiesService.getScriptProperties().getProperties();
@@ -321,17 +356,13 @@ function prop_(k, v) {
   props_();
   if (v === null) { p.deleteProperty(k); delete PROPS_[k]; }
   else { p.setProperty(k, String(v)); PROPS_[k] = String(v); }
+  if (k === 'RESIDENT_CODE' || k === 'GOOGLE_CLIENT_ID') DIRTY_.props = 1;
 }
 
 function colsOf_(t) { return TABLES[t].cols.concat(COMMON); }
 
-/** 讀整張表。用標題列對欄位，所以有人在試算表裡搬動欄位、加自己的欄位都不會壞。 */
-function table_(t) {
-  if (MEMO_[t]) return MEMO_[t];
-  var ss = SpreadsheetApp.getActive(), def = TABLES[t], cols = colsOf_(t);
-  var sh = ss.getSheetByName(def.sheet) || ss.insertSheet(def.sheet);
-  var width = sh.getLastColumn(), head = [];
-  if (width > 0) head = sh.getRange(1, 1, 1, width).getValues()[0].map(String);
+/** 補上缺少的標題欄，回傳完整的標題列。 */
+function fixHead_(sh, head, cols) {
   var missing = cols.filter(function (c) { return head.indexOf(c[1]) < 0; }).map(function (c) { return c[1]; });
   if (missing.length) {
     head = head.concat(missing);
@@ -339,18 +370,40 @@ function table_(t) {
     sh.getRange(1, 1, 1, head.length).setValues([head]);
     sh.setFrozenRows(1);
   }
-  var at = {};
+  return head;
+}
+function trimHead_(row) {
+  var head = (row || []).map(String);
+  while (head.length && head[head.length - 1] === '') head.pop();
+  return head;
+}
+/** 讀整張表。用標題列對欄位，所以有人在試算表裡搬動欄位、加自己的欄位都不會壞。整張表一次讀回來。 */
+function table_(t) {
+  if (MEMO_[t]) return MEMO_[t];
+  var ss = SpreadsheetApp.getActive(), def = TABLES[t], cols = colsOf_(t);
+  var sh = ss.getSheetByName(def.sheet) || ss.insertSheet(def.sheet);
+  var all = sh.getDataRange().getValues(), head = fixHead_(sh, trimHead_(all[0]), cols);
+  var at = {}, rows = [];
   cols.forEach(function (c) { at[c[0]] = head.indexOf(c[1]); });
-  var last = sh.getLastRow(), rows = [];
-  if (last > 1) {
+  if (all.length > 1) {
     var tz = ss.getSpreadsheetTimeZone() || APP_TZ;
-    sh.getRange(2, 1, last - 1, head.length).getValues().forEach(function (raw, i) {
-      var o = { _row: i + 2, _raw: raw };
+    for (var i = 1; i < all.length; i++) {
+      var raw = all[i], o = { _row: i + 1, _raw: raw };
       cols.forEach(function (c) { o[c[0]] = cell_(raw[at[c[0]]], c[2], tz); });
       if (o.id) rows.push(o);
-    });
+    }
   }
   return (MEMO_[t] = { sh: sh, head: head, at: at, rows: rows, cols: cols });
+}
+/** 只要在最後加一列時（寫操作紀錄），不必把整張表讀回來，讀標題列就夠了。 */
+function headOnly_(t) {
+  if (MEMO_[t]) return MEMO_[t];
+  if (MEMO_[t + '#h']) return MEMO_[t + '#h'];
+  var ss = SpreadsheetApp.getActive(), def = TABLES[t], cols = colsOf_(t);
+  var sh = ss.getSheetByName(def.sheet) || ss.insertSheet(def.sheet);
+  var head = fixHead_(sh, trimHead_(sh.getRange(1, 1, 1, sh.getMaxColumns()).getValues()[0]), cols), at = {};
+  cols.forEach(function (c) { at[c[0]] = head.indexOf(c[1]); });
+  return (MEMO_[t + '#h'] = { sh: sh, head: head, at: at, rows: [], cols: cols });
 }
 function cell_(v, type, tz) {
   if (type === 'b') return v === true || v === '是' || v === 'TRUE';
@@ -359,7 +412,8 @@ function cell_(v, type, tz) {
   return String(v == null ? '' : v);
 }
 function write_(t, o) {
-  var T = table_(t), raw = (o._raw || T.head.map(function () { return ''; })).slice();
+  var add = !o._row, T = add && t === 'logs' ? headOnly_(t) : table_(t), raw = (o._raw || T.head.map(function () { return ''; })).slice();
+  DIRTY_[t] = 1;
   while (raw.length < T.head.length) raw.push('');
   // 沒動到的自訂欄位原樣保留
   T.cols.forEach(function (c) {
@@ -367,6 +421,7 @@ function write_(t, o) {
     raw[T.at[c[0]]] = c[2] === 'b' ? (v ? '是' : '') : c[2] === 'n' ? (v === '' || v == null ? '' : Number(v)) : txt_(v);
   });
   if (o._row) T.sh.getRange(o._row, 1, 1, raw.length).setValues([raw]);
+  else if (t === 'logs') { T.sh.appendRow(raw); NEWLOGS_.push(o); T.rows.push(o); }   // 操作紀錄只會新增，不必回頭查列號
   else { T.sh.appendRow(raw); o._row = T.sh.getLastRow(); T.rows.push(o); }
   o._raw = raw;
 }
@@ -380,6 +435,7 @@ function insert_(t, o) {
 /** 一次寫很多列（匯入管理費入帳用）。一列一列寫太慢，會超過 Google 的執行時間。 */
 function insertMany_(t, list) {
   if (!list.length) return;
+  DIRTY_[t] = 1;
   var T = table_(t), raws = list.map(function (o) {
     T_fill_(t, o);
     if (!o.id) o.id = newId_(t.charAt(0));
@@ -442,7 +498,7 @@ function putSettings_(s) {
   var out = [['設定', '內容']];
   for (var k in DEFAULT_SETTINGS) out.push([k, k === 'tiers' ? txt_(JSON.stringify(s.tiers)) : txt_(s[k])]);
   sh.getRange(1, 1, out.length, 2).setValues(out);
-  MEMO_.settings = null;
+  MEMO_.settings = null; DIRTY_.settings = 1;
 }
 function settings_(q, me) {
   var s = getSettings_(), d = q.data || {}, before = JSON.stringify(s.tiers), changed = [];
@@ -671,58 +727,96 @@ function strip_(rows, t, member) {
 }
 function decided_(c) { return STAGES.indexOf(c.stage) >= 4 && !!c.approvedAt || c.stage === '結案'; }
 
-function load_(me, rc) {
+function meOut_(me) { return { id: me.id, name: me.name, title: me.title, role: me.role, roleLabel: ROLES[me.role].label, perms: ROLES[me.role].perms }; }
+/** 開網頁時讀整份資料。同一種身分（住戶、總幹事、主委）看到的內容一樣，所以算好一次就放快取，有人改資料才重算。 */
+function loadCached_(me, rc) {
+  var pass = !!me || rcOk_(rc);   // 通行碼只驗一次，猜錯的次數才不會被多算
+  if (CACHE_OFF || !pass) return load_(me, rc, null, pass ? 1 : -1);
+  var k = !me ? 'L_pub' : can_(me, 'admin') ? 'L_adm' : 'L_mem', s = cget_(k), out = null;
+  if (s) { try { out = JSON.parse(s); } catch (e) { out = null; } }
+  if (!out) {
+    out = load_(me, rc, null, 1);
+    var mine = out.me;
+    delete out.me;
+    cput_(k, JSON.stringify(out), CACHE_SECONDS);
+    if (mine) out.me = mine;
+    return out;
+  }
+  out.today = today_();
+  if (me) out.me = meOut_(me);
+  return out;
+}
+/** 寫入之後只回「這次改到的部分」，網頁自己併回去，不必整份重讀。 */
+function part_(me) {
+  var D = DIRTY_, only = {}, P = {};
+  if (D.cases || D.quotes || D.files) only.cases = 1;
+  ['quotes', 'files', 'docs', 'contracts', 'vendors', 'tasks', 'repeats', 'handover', 'ledger', 'comments', 'members'].forEach(function (k) { if (D[k]) only[k] = 1; });
+  if (D.fees || D.feefix) only.fee = 1;
+  var full = load_(me, '', only);
+  Object.keys(only).forEach(function (k) { if (k in full) P[k] = full[k]; });
+  return { ok: true, part: P, logsAdd: strip_(NEWLOGS_, 'logs', true), today: full.today };
+}
+function feeStatCached_() {
+  var k = 'fee_' + today_().slice(0, 7), fresh = CACHE_OFF || DIRTY_.fees || DIRTY_.feefix, s = fresh ? null : cget_(k), out = null;
+  if (s) { try { out = JSON.parse(s); } catch (e) { out = null; } }
+  if (!out) { out = feeStat_(); if (!CACHE_OFF) cput_(k, JSON.stringify(out), 1800); }
+  return out;
+}
+/** only＝只要哪幾塊（寫入後用）；不給就是整份。沒有要的那幾塊，連工作表都不讀。 */
+function load_(me, rc, only, known) {
   var s = getSettings_(), out = { ok: true, today: today_(), stages: STAGES };
-  if (!me && !rcOk_(rc)) {
+  if (known ? known < 0 : (!me && !rcOk_(rc))) {
     return { ok: true, locked: true, settings: { siteName: s.siteName, googleClientId: prop_('GOOGLE_CLIENT_ID') }, badCode: !!clip_(rc, 40) };
   }
+  var want = function (k) { return !only || only[k]; };
   out.settings = { siteName: s.siteName, siteUrl: s.siteUrl, googleClientId: prop_('GOOGLE_CLIENT_ID'), term: s.term, boardUrl: s.boardUrl, boardApi: s.boardApi,
                    tiers: s.tiers, remindDays: s.remindDays };
-  var member = !!me;
-  var cases = live_('cases').filter(function (c) { return member || (c.vis && c.hold !== '取消'); });
-  var okCase = {};
-  cases.forEach(function (c) { okCase[c.id] = c; });
+  var member = !!me, cases = [], okCase = {};
+  if (want('cases') || want('quotes')) {
+    cases = live_('cases').filter(function (c) { return member || (c.vis && c.hold !== '取消'); });
+    cases.forEach(function (c) { okCase[c.id] = c; });
+  }
+  if (want('cases')) {
+    out.cases = strip_(cases, 'cases', member);
+    if (!member) out.cases.forEach(function (c) { if (!decided_(c)) { c.chosen = ''; c.reason = ''; c.vendorId = ''; } });
+    // 不用登入也看得到：流程卡在哪。核定前的報價金額除外。
+    out.cases.forEach(function (c) {
+      c.gate = gate_(okCase[c.id]); c.tier = tierOf_(okCase[c.id]);
+      if (!member && !decided_(okCase[c.id])) c.tier.amount = '';
+    });
+  }
   // 決標前，報價金額只有登入者看得到，避免廠商互相知道價錢
-  var quotes = live_('quotes').filter(function (q) { return okCase[q.caseId] && (member || decided_(okCase[q.caseId])); });
-  var docs = live_('docs').filter(function (d) { return member || d.vis; });
-  var contracts = live_('contracts').filter(function (d) { return member || d.vis; });
-  var usedV = {};
-  cases.filter(function (c) { return member || decided_(c); }).concat(quotes, contracts).forEach(function (x) { if (x.vendorId) usedV[x.vendorId] = 1; });
-
-  out.cases = strip_(cases, 'cases', member);
-  if (!member) out.cases.forEach(function (c) { if (!decided_(c)) { c.chosen = ''; c.reason = ''; c.vendorId = ''; } });
-  out.quotes = strip_(quotes, 'quotes', member);
-  out.docs = strip_(docs, 'docs', member);
-  out.contracts = strip_(contracts, 'contracts', member);
-  out.vendors = strip_(live_('vendors'), 'vendors', member);
-  out.files = strip_(live_('files').filter(function (f) { return member || filePublic_(f); }), 'files', member);
-  // 不用登入也看得到：流程卡在哪、待辦、重複設定、交接清單。核定前的報價金額除外。
-  out.cases.forEach(function (c) {
-    c.gate = gate_(okCase[c.id]); c.tier = tierOf_(okCase[c.id]);
-    if (!member && !decided_(okCase[c.id])) c.tier.amount = '';
-  });
-  out.tasks = strip_(live_('tasks'), 'tasks', true);
-  out.repeats = strip_(live_('repeats'), 'repeats', true);
-  out.repeats.forEach(function (r) { r.label = ruleLabel_(parseRule_(r.freq, r.param)); });
-  out.handover = strip_(live_('handover'), 'handover', true);
-  out.ledger = strip_(live_('ledger'), 'ledger', true);
-  out.fee = feeStat_();   // 管理費只給合計，逐戶資料不出試算表
+  if (want('quotes')) out.quotes = strip_(live_('quotes').filter(function (q) { return okCase[q.caseId] && (member || decided_(okCase[q.caseId])); }), 'quotes', member);
+  if (want('docs')) out.docs = strip_(live_('docs').filter(function (d) { return member || d.vis; }), 'docs', member);
+  if (want('contracts')) out.contracts = strip_(live_('contracts').filter(function (d) { return member || d.vis; }), 'contracts', member);
+  if (want('vendors')) out.vendors = strip_(live_('vendors'), 'vendors', member);
+  if (want('files')) out.files = strip_(live_('files').filter(function (f) { return member || filePublic_(f); }), 'files', member);
+  if (want('tasks')) out.tasks = strip_(live_('tasks'), 'tasks', true);
+  if (want('repeats')) {
+    out.repeats = strip_(live_('repeats'), 'repeats', true);
+    out.repeats.forEach(function (r) { r.label = ruleLabel_(parseRule_(r.freq, r.param)); });
+  }
+  if (want('handover')) out.handover = strip_(live_('handover'), 'handover', true);
+  if (want('ledger')) out.ledger = strip_(live_('ledger'), 'ledger', true);
+  if (want('fee')) out.fee = feeStatCached_();   // 管理費只給合計，逐戶資料不出試算表
   if (member) {
-    out.me = { id: me.id, name: me.name, title: me.title, role: me.role, roleLabel: ROLES[me.role].label, perms: ROLES[me.role].perms };
-    out.comments = strip_(live_('comments'), 'comments', true);
-    out.logs = strip_(table_('logs').rows.slice(-400), 'logs', true);
+    out.me = meOut_(me);
+    if (want('comments')) out.comments = strip_(live_('comments'), 'comments', true);
+    if (want('logs')) out.logs = strip_(table_('logs').rows.slice(-400), 'logs', true);
     out.roles = ROLES;
   }
   if (can_(me, 'admin')) {
-    out.members = strip_(live_('members'), 'members', true);
-    out.storage = storage_();
+    if (want('members')) out.members = strip_(live_('members'), 'members', true);
+    if (want('storage')) out.storage = storage_();
     out.settings.residentCode = prop_('RESIDENT_CODE');
-    out.trash = [];
-    ['cases', 'quotes', 'docs', 'vendors', 'contracts', 'handover', 'tasks', 'repeats', 'ledger'].forEach(function (t) {
-      table_(t).rows.forEach(function (r) {
-        if (r.deleted) out.trash.push({ table: t, id: r.id, title: r.title || r.name || r.vendor || r.item, deleted: r.deleted });
+    if (want('trash')) {
+      out.trash = [];
+      ['cases', 'quotes', 'docs', 'vendors', 'contracts', 'handover', 'tasks', 'repeats', 'ledger'].forEach(function (t) {
+        table_(t).rows.forEach(function (r) {
+          if (r.deleted) out.trash.push({ table: t, id: r.id, title: r.title || r.name || r.vendor || r.item, deleted: r.deleted });
+        });
       });
-    });
+    }
   }
   return out;
 }
@@ -1192,7 +1286,7 @@ function generateDue_() {
   prop_('MAINT', today_());
   return n;
 }
-function dailyMaintain() { resetMemo_(); lock_(generateDue_); }
+function dailyMaintain() { resetMemo_(); lock_(generateDue_); flush_(); }
 function setRule_(o) {
   if (FREQS.indexOf(o.freq) < 0) throw new Error('請選多久一次');
   var rule = parseRule_(o.freq, o.param), from = todayYmd_();
