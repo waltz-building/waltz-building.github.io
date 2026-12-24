@@ -152,10 +152,10 @@ var DEFAULT_SETTINGS = {
   remindDays: 90,
   /* 詢價門檻，由小到大。upto 空白代表沒有上限。approve：none 不用核定、chair 主委核定、committee 要委員會決議、owners 要區權會決議或授權 */
   /* 依本大樓規約〈財務收支程序〉第二條：5,000 元以內授權主委先行動支、事後報委員會追認；
-     未達 10 萬元由管理委員會議決；10 萬元以上要區分所有權人會議授權。幾家報價規約沒有規定，可在「管理」調整。 */
+     未達 10 萬元由管理委員會議決；10 萬元以上要區分所有權人會議授權。幾家報價規約沒有規定，主委指定 1／3／3 家，每一級都要上網比價。 */
   tiers: [
     { upto: 5000,  quotes: 1, online: true, approve: 'chair' },
-    { upto: 99999, quotes: 2, online: true, approve: 'committee' },
+    { upto: 99999, quotes: 3, online: true, approve: 'committee' },
     { upto: '',    quotes: 3, online: true, approve: 'owners' }
   ]
 };
@@ -976,7 +976,7 @@ function gate_(c) {
     var t = tierOf_(c), n = vendorQuotes_(c).length;
     var pick = vendorQuotes_(c).filter(function (q) { return q.id === c.chosen; })[0];
     add('廠商報價 ' + n + '／' + t.quotes + ' 家', n >= t.quotes, 'quote');
-    if (t.online) add('上網比過價（至少一筆）', live_('quotes').some(function (q) { return q.caseId === c.id && q.kind === '網路'; }), 'web');
+    if (t.online) add('上網比過價（至少一筆）', live_('quotes').some(function (q) { return q.caseId === c.id && q.kind === '網路'; }), 'web', true);   // 必要：沒比價不能往下
     add('選出建議的廠商，寫明理由', pick && c.reason, 'pick', true);
     if (pick) add('建議的報價已確認符合規格', pick.fit === '符合', 'fit');
   } else if (c.stage === '核定') {
