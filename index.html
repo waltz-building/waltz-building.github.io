@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-/mIbqG95nnG6+//OcgRyOK3hNg3HwWNhXbUfZ3DggKQ=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-A6x0hsXOS2jEc8j+K/m1RazMdHZgB89191mHQzqdTOM=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -640,14 +640,14 @@ function pLedger(ym){var E=can('edit'),t=lio(ym),pm=ymAdd(ym,-1),M=lmonths(),G=f
    '<div class="led"><div class="col">'+G(LGS[0])+G(LGS[1])+'</div><div class="col">'+G(LGS[2])+G(LGS[3])+G(LGS[4])+'</div></div>'+
    '<div class="tot"><div style="--c:var(--s7)">本期收入合計<b class="num">'+num(t.i)+'</b></div><div style="--c:var(--s1)">本期支出合計<b class="num">'+num(t.o)+'</b></div><div style="--c:var(--s0)">本期結餘<b class="num">'+num(t.i-t.o)+'</b></div></div>'+
    '<div class="led">'+lbox(lof(pm,LGS[5]),LGS[5],rocym(pm)+'銀行餘額','','存款合計')+lbox(lof(ym,LGS[5]),LGS[5],rocym(ym)+'銀行餘額','','存款合計')+'</div><p class="sign"><span>主委</span><span>監委</span><span>財委</span><span>製表</span></p><p class="small mute noprint" style="margin-top:14px">點任何一項可以看收據照片和備註。</p></div>'}
-/** 收支頁只放兩樣：目前水位，和過去每個月的收入、支出、結餘。細項在各月報表裡。 */
+/** 收支頁只放兩樣：目前結餘，和過去每個月的收入、支出、結餘。細項在各月報表裡。 */
 function pMoney(){var M=lmonths(),E=can('edit'),B={};S.d.ledger.forEach(function(l){if(l.grp===LGS[5])B[l.ym]=(B[l.ym]||0)+(+l.amount||0)});
   var bm=Object.keys(B).sort().pop(),lvl=bm?B[bm]:0,after=M.filter(function(m){return!bm||m>bm});after.forEach(function(m){var t=lio(m);lvl+=t.i-t.o});
   var note=bm?rocym(bm)+'底的存款合計'+(after.length?'，加上之後 '+after.length+' 個月的結餘':''):'還沒記銀行餘額，先用各月結餘加總',
    row=function(m){var t=lio(m),n=t.i-t.o;return'<a class="mr" href="#ledger-'+m+'"><b>'+rocym(m)+'</b><span class="num">'+num(t.i)+'</span><span class="num">'+num(t.o)+'</span><b class="num'+(n<0?' bad':'')+'">'+num(n)+'</b></a>'};
   var FN=fee().now.slice().sort(function(a,b){return(b.ym||'')<(a.ym||'')?-1:1}),frow=function(s){return'<button type="button" class="mr m5" data-do="fe" data-id="now|'+esc(s.period)+'"><b>'+esc(s.period)+'</b><span class="num">'+num(s.due)+'</span><span class="num">'+num(s.cumPaid)+'</span><b class="num'+(s.nu?' bad':'')+'">'+(s.nu?s.nu+' 戶':'收齊')+'</b><span class="num">'+num(s.cumFee)+'</span></button>'};
   return'<div class="wrap"><div class="head"><h1>收支</h1>'+(E?'<div class="acts" style="margin:0">'+btn('feeimp','匯入入帳報表')+btn('feecash','手動入帳')+btn('book','＋ 記帳','','go')+'</div>':'')+'</div>'+
-   (M.length||bm?'<div class="lvl"><span>目前水位</span><b class="num">'+num(lvl)+'</b><span class="sub">'+note+'</span></div>':'')+
+   (M.length||bm?'<div class="lvl"><span>目前結餘</span><b class="num">'+num(lvl)+'</b><span class="sub">'+note+'</span></div>':'')+
    (FN.length?'<div class="sh"><h2>管理費</h2></div><div class="lt"><h2 class="mr m5" style="--c:'+LC[LGS[0]]+'"><span>期別</span><span>應收</span><span>已收</span><span>未繳</span><span>手續費</span></h2>'+FN.slice(0,3).map(frow).join('')+(FN.length>3?'<details><summary class="lr">更早的期別（'+(FN.length-3)+'）</summary>'+FN.slice(3).map(frow).join('')+'</details>':'')+'</div><p class="small mute" style="margin-top:8px">依匯入的智生活入帳報表，加上手動入帳的現金。手續費會在下個月由保全公司回補。點期別看明細；應收或戶數和智生活後台不一樣時，可以在裡面校正。</p>':E?'<div class="sh"><h2>管理費</h2></div><p class="mute">按「匯入入帳報表」選智生活後台下載的檔案，這裡會列出每一期的應收、已收和幾戶未繳。</p>':'')+
    '<div class="sh"><h2>每月收支</h2></div>'+(M.length?'<div class="lt"><h2 class="mr" style="--c:var(--s0)"><span>月份</span><span>收入</span><span>支出</span><span>結餘</span></h2>'+M.slice(0,12).map(row).join('')+(M.length>12?'<details><summary class="lr">更早的月份（'+(M.length-12)+'）</summary>'+M.slice(12).map(row).join('')+'</details>':'')+'</div><p class="small mute" style="margin-top:8px">點月份看當月的收支明細報表。</p>':'<p class="mute">還沒有資料。'+(E?'按「＋ 記帳」開始。':'')+'</p>')+'</div>'}
 /** 記帳：一次填很多列，一起上傳。項目和廠商可以選也可以自己打。 */
