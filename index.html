@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-A6x0hsXOS2jEc8j+K/m1RazMdHZgB89191mHQzqdTOM=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-b92lHPAW65FSEL5eVmy5gqTifQp78GlHI8Zn1vAMTPA=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -747,9 +747,9 @@ function inApp(){return/Line\/|FBAN|FBAV|Instagram|MicroMessenger/i.test(navigat
 var gsiP;function gsi(){return gsiP||(gsiP=new Promise(function(ok,no){var s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=ok;s.onerror=function(){gsiP=null;no()};document.head.appendChild(s)}))}
 /** 委員用自己的 Google 帳號登入。第一次登入只會送出申請，主委核准後才有權限。 */
 function login(){if(S.d.me)return menu();
-  if(DEMO)return open('登入','<p>試用版不用登入，請用最上方的選單切換身分。</p><p class="hint" style="margin-top:10px">正式上線後，只有總幹事和主委要用 Google 帳號登入，第一次登入要等主委核准。住戶和委員不用登入。</p>');
+  if(DEMO)return open('登入','<p>試用版不用登入，請用最上方的選單切換身分。</p><p class="hint" style="margin-top:10px">正式上線後，總幹事和委員要用 Google 帳號登入，第一次登入要等主委核准。住戶不用登入就能看公開的內容，也能回報問題。</p>');
   var cid=S.d.settings.googleClientId;
-  open('委員登入','<p>只有總幹事和主委需要登入，請用自己的 Google 帳號。第一次登入會送出申請，主委核准後就能使用。</p>'+(inApp()?'<p class="err" style="margin-top:12px">LINE 裡面開的網頁不能用 Google 登入。請點右上角選單，選「使用預設瀏覽器開啟」。</p>':'')+'<div id="gbtn" style="margin-top:18px;min-height:44px">'+(cid?'<span class="mute">讀取中…</span>':'<span class="bad">還沒設定 Google 登入，請聯絡主委。</span>')+'</div><p class="hint" style="margin-top:16px">住戶和委員不用登入就能看全部內容，也能回報問題。</p>');
+  open('委員登入','<p>總幹事和委員需要登入，請用自己的 Google 帳號。第一次登入會送出申請，主委核准後就能使用。</p>'+(inApp()?'<p class="err" style="margin-top:12px">LINE 裡面開的網頁不能用 Google 登入。請點右上角選單，選「使用預設瀏覽器開啟」。</p>':'')+'<div id="gbtn" style="margin-top:18px;min-height:44px">'+(cid?'<span class="mute">讀取中…</span>':'<span class="bad">還沒設定 Google 登入，請聯絡主委。</span>')+'</div><p class="hint" style="margin-top:16px">住戶不用登入就能看公開的內容，也能回報問題。</p>');
   if(!cid)return;
   gsi().then(function(){var n=$('#gbtn');if(!n)return;google.accounts.id.initialize({client_id:cid,callback:onCred,ux_mode:'popup',auto_select:false});n.innerHTML='';google.accounts.id.renderButton(n,{theme:'outline',size:'large',text:'signin_with',shape:'rectangular',locale:'zh-TW',width:260})},function(){var n=$('#gbtn');if(n)n.innerHTML='<span class="bad">連不上 Google，請檢查網路後再試。</span>'})}
 function onCred(r){call('glogin',{credential:r.credential}).then(function(x){
@@ -828,7 +828,7 @@ var DO={
   form('跳到其他階段',[['to','直接跳到','sel',{opts:L}],['note','原因','area',{req:1,hint:'會留在紀錄裡，住戶也看得到。被跳過的階段在進度條上不會上色。'+(A&&!c.approvedAt&&n<4?'跳過「核定」等於由你直接決定。':'')}]],{},function(o){return send('jump',{id:id,rev:c.rev,to:o.to,note:o.note},'已跳到'+o.to)},'跳過去')},
  nav:function(h){close(true);go('#'+h);render()},
  done:function(){S.filter.st='done';go('#cases');render()},
- tell:function(){form('回報問題',[['title','什麼東西壞了','text',{req:1,ph:'例：樓梯間的燈不亮'}],['place','在哪裡','text',{req:1,ph:'例：A 棟 3 樓樓梯間'}],['desc','補充說明','area',{hint:'什麼時候開始、什麼情況會發生。'}],['photos','照片（最多 3 張）','file',{many:1,accept:'image/*'}],['contact','怎麼聯絡你（可以不填）','text',{ph:'例：A 棟 5 樓 王',hint:'只有總幹事和主委看得到，需要再確認狀況時才會聯絡。'}],['w','<input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;min-height:0;height:1px;padding:0;border:0">','html']],{},function(o){
+ tell:function(){form('回報問題',[['title','什麼東西壞了','text',{req:1,ph:'例：樓梯間的燈不亮'}],['place','在哪裡','text',{req:1,ph:'例：A 棟 3 樓樓梯間'}],['desc','補充說明','area',{hint:'什麼時候開始、什麼情況會發生。'}],['photos','照片（最多 3 張）','file',{many:1,accept:'image/*'}],['contact','怎麼聯絡你（可以不填）','text',{ph:'例：A 棟 5 樓 王',hint:'只有登入的委員和總幹事看得到，需要再確認狀況時才會聯絡。'}],['w','<input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;min-height:0;height:1px;padding:0;border:0">','html']],{},function(o){
    var fs=[].slice.call(o.photos||[],0,3);delete o.photos;
    return Promise.all(fs.map(function(f){return shrink(f).then(function(x){return toB64(x.blob)})})).then(function(p){o.photos=p;return call('report',o)}).then(function(r){if(!r.ok)throw new Error(r.error);
      open('已收到','<p>'+(r.no?'編號 '+esc(r.no)+'。':'')+'管委會確認後，會出現在維修紀錄。</p><p class="mute" style="margin-top:8px">有立即危險請直接聯絡管理室。</p>');return'keep'})},'送出')},
