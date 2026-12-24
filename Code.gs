@@ -86,7 +86,7 @@ var TABLES = {
     ['id', '系統編號', 's', 'x'], ['no', '編號', 'n', 'x'], ['title', '標題', 's', ''], ['desc', '說明', 'l', ''],
     ['state', '狀態', 's', 'x'], ['by', '建立者', 's', 'x'], ['at', '建立時間', 's', 'x'],
     ['doneBy', '完工者', 's', 'x'], ['doneAt', '完工時間', 's', 'x'], ['doneNote', '完工備註', 'l', 'x'],
-    ['repeatId', '重複設定', 's', 'x']
+    ['repeatId', '重複設定', 's', 'x'], ['src', '來源文件', 's', 'x']
   ] },
   repeats: { sheet: '重複設定', perm: 'edit', cols: [
     ['id', '系統編號', 's', 'x'], ['title', '標題', 's', ''], ['desc', '說明', 'l', ''],
@@ -239,6 +239,7 @@ var WRITES = {
   taskDone:   { perm: 'edit',    fn: function (q, me) { return taskDone_(q, me); } },
   taskReopen: { perm: 'edit',    fn: function (q, me) { return taskReopen_(q, me); } },
   taskNote:   { perm: 'comment', fn: function (q, me) { return taskNote_(q, me); } },
+  tasksAdd:   { perm: 'edit',    fn: function (q, me) { return tasksAdd_(q, me); } },
   upload:     { perm: 'edit',    fn: function (q, me) { return upload_(q, me); } },
   delFile:    { perm: 'admin',   fn: function (q, me) { return delFile_(q, me); } },
   tick:       { perm: 'edit',    fn: function (q, me) { return tick_(q, me); } },
@@ -1137,6 +1138,23 @@ function openTask_(q) {
   var t = find_('tasks', q.id, '待辦');
   if (t.deleted) throw new Error('這件待辦已經刪除');
   return t;
+}
+/** 會議記錄的分工清單一次轉成多件待辦。記下來源文件，同一份文件同一個標題只建一次，重按不會重複。 */
+function tasksAdd_(q, me) {
+  var doc = find_('docs', q.src, '文件'), have = {}, add = 0, skip = 0, no = nextTaskNo_(), at = now_();
+  if (doc.deleted) throw new Error('這份文件已經刪除');
+  var list = (q.rows || []).slice(0, 80).map(function (r) { return { title: clip_(r && r.title, 200), desc: clip_(r && r.desc, 8000) }; });
+  if (!list.length) throw new Error('請至少勾選一項');
+  if (list.some(function (o) { return !o.title; })) throw new Error('有一項沒有標題');
+  table_('tasks').rows.forEach(function (r) { if (r.src === doc.id && !r.deleted) have[r.title] = 1; });
+  list.forEach(function (o) {
+    if (have[o.title]) { skip++; return; }
+    have[o.title] = 1;
+    insert_('tasks', { no: no++, title: o.title, desc: o.desc, state: '待辦', by: me.name, at: at, src: doc.id });
+    add++;
+  });
+  log_(me, '會議分工轉待辦', 'docs', doc, add + ' 件' + (skip ? '，另外 ' + skip + ' 件之前建立過' : ''));
+  return { msg: add ? '已建立 ' + add + ' 件待辦' + (skip ? '，另外 ' + skip + ' 件之前建立過' : '') : '這些待辦之前都建立過了' };
 }
 function taskDone_(q, me) {
   var t = openTask_(q);
