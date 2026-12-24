@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-fXiD4sw/q0aEZ+ZMwhly1iiECJZVhetz7JUolHtnpvI=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-JuQhhXsIi96xA/WtBwLm/YZgw7zUYTuThChPrgTFJCA=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -308,7 +308,7 @@ var TRADES={
  '電信網路':['是否需要管委會同意書','管線走哪裡、完工後如何復原'],
  '其他':['哪裡、壞到什麼程度、影響誰','修理和換新各報一次']};
 var STEPDO=[['拍照、寫下位置和狀況，選急迫程度。','發現的人，任何委員都可以'],['先查以前修過沒有、有沒有保固，再寫清楚要修到什麼程度。','總幹事'],['把同一份詢價單傳給每家廠商，再上網查零件行情，最後提出建議。','總幹事'],['看比較表和理由後核定，或退回補資料。','依金額：小額免核定，其餘由主委核定；大額要先有委員會或區權會決議'],['約定時間，需要時公告住戶。','總幹事'],['對照驗收標準逐項看，拍完工照，核對請款單和報價單。','總幹事'],['付款、存檔，保固到期前會提醒。','系統自動整理']];
-var APPROVE={none:'不用核定',chair:'主委核定',committee:'委員會決議後，主委核定',owners:'區權會決議或規約授權'};
+var APPROVE={none:'不用核定',chair:'主委核定，事後報委員會追認',committee:'委員會議決後，主委核定',owners:'區權會授權'};
 var DOCT=['會議記錄','工作報告','收支明細'],DOCO=['區權會紀錄','規約辦法','公告','其他'];
 
 /* ---------- 格式 ---------- */
@@ -446,6 +446,8 @@ function hint(c){if(!can('read')||c.hold||c.stage==='結案')return null;var A=c
 /** 維修單：左邊色塊是階段 */
 function caseRow(c){var h=hint(c),done=c.stage==='結案',t=tags(c,1);
   return'<a class="row cs" href="#case-'+c.id+'" style="'+sc(c)+'"><span class="stg">'+esc(c.hold||c.stage)+'</span><span class="bd"><span class="rt"><b>'+esc(c.title)+'</b>'+(done&&c.actual!==''?'<span class="side num">'+money(c.actual)+'</span>':'')+'</span><span class="sub">'+[c.place,done?(c.doneDate?roc(c.doneDate)+' 完工':''):roc(c.reportDate)+' 通報',c.vendorId?vname(c.vendorId):''].filter(Boolean).map(esc).join('・')+(t?' '+t:'')+'</span>'+(h?'<span class="'+(h.me?'need':'sub')+'">'+esc(h.t)+'</span>':'')+'</span></a>'}
+function tierLabel(t,p){var u=t.upto,lt=u!==''&&u%1000===999,lo=p===''?'':(p%1000===999?(p+1).toLocaleString('en-US')+' 元以上':'超過 '+p.toLocaleString('en-US')+' 元');
+  return u===''?lo:lt?(lo?lo+'，':'')+'未達 '+money(u+1):(lo?lo.replace(/ 元$/,'')+' 到 ':'')+money(u)+(lo?'':'以內')}
 function sec(title,body,right){return'<section><div class="sh"><h2>'+title+'</h2>'+(right||'')+'</div>'+body+'</section>'}
 function lk(d,t,id){return'<button type="button" class="link" data-do="'+d+'"'+(id?' data-id="'+id+'"':'')+'>'+t+'</button>'}
 function rows(h,empty){return h?'<div class="rows">'+h+'</div>':'<p class="mute">'+(empty||'')+'</p>'}
@@ -468,7 +470,6 @@ function related(c){return S.d.cases.filter(function(x){if(x.id===c.id||x.stage!
 /* ---------- 首頁 ---------- */
 function reminders(){var L=[];if(!can('edit'))return L;
   if(can('admin')){var p=S.d.members.filter(function(m){return m.pending}).length;if(p)L.push(['#admin','有 '+p+' 人申請加入，等你核准'])}
-  expiring(S.d.settings.remindDays).forEach(function(k){L.push(['#vendors',k.name+'合約'+(days(k.end)<0?'已過期 '+-days(k.end)+' 天':'還有 '+days(k.end)+' 天到期')])});
   S.d.cases.forEach(function(c){if(warranty(c)&&days(c.warrantyEnd)<=30)L.push(['#case-'+c.id,c.title+'的保固剩 '+days(c.warrantyEnd)+' 天'])});
   return L}
 function isMine(c){var h=hint(c);return!!(h&&h.me)}
@@ -482,7 +483,7 @@ function pHome(){var d=S.d,E=can('edit'),op=openCases(),mine=op.filter(isMine),r
   rest=rest.concat(d.cases.filter(function(c){return c.hold==='暫緩'&&c.stage!=='結案'}).sort(sortDesc('reportDate')));
   h+=(rest.length?sec('進行中的維修',rows(rest.map(caseRow).join(''))):'')+sec('待辦',rows(ot.slice(0,3).map(taskRow).join(''),'沒有待辦事項。'),'<a href="#tasks">全部 '+ot.length+' 件</a>')+(R.length?sec('提醒',rows(R.map(function(x){return'<a class="row" href="'+x[0]+'">'+esc(x[1])+'</a>'}).join(''))):'');
   if(!E)h+=sec('最新文件',rows(docs.map(docRow).join(''),'還沒有文件。'),'<a href="#docs">全部</a>');
-  return h+'<div class="more">'+['sop:處理流程','handover:交接'].concat(can('admin')?['admin:管理']:[]).map(function(x){x=x.split(':');return'<button type="button" data-do="nav" data-id="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>'+'</div>'}
+  return h+'<div class="more">'+['sop:處理流程','rules:長期規則','handover:交接'].concat(can('admin')?['admin:管理']:[]).map(function(x){x=x.split(':');return'<button type="button" data-do="nav" data-id="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>'+'</div>'}
 var DC={會議記錄:'var(--s5)',工作報告:'var(--s6)',收支明細:'var(--s3)'};
 function docRow(x){var m=DOCT.indexOf(x.type)>=0&&x.ym;return'<button type="button" class="row" data-do="doc" data-id="'+x.id+'"><span class="rt"><b>'+(DC[x.type]?'<i class="sq" style="--c:'+DC[x.type]+'"></i>':'')+esc(m?rocym(x.ym)+' '+x.type:x.title)+'</b></span><span class="sub">'+esc([m?'':x.type,roc(x.date)].filter(Boolean).join('・'))+(can('read')&&!x.vis?' '+tag('不公開'):'')+'</span></button>'}
 
@@ -577,7 +578,7 @@ function docView(id){var x=by('docs',id);if(!x)return;var f=filesOf('docs',id),m
 
 /* ---------- 廠商與合約 ---------- */
 function vstat(v){var L=S.d.cases.filter(function(c){return c.vendorId===v.id&&c.stage==='結案'}),s=0,G=S.d.ledger.filter(function(l){return l.vendorId===v.id});L.forEach(function(c){s+=c.actual===''?0:c.actual});return{n:L.length,s:s,all:S.d.cases.filter(function(c){return c.vendorId===v.id}),led:G}}
-function kRow(k){var n=k.end?days(k.end):null,soon=n!==null&&n<=S.d.settings.remindDays;
+function kRow(k){var n=k.end?days(k.end):null,soon=false;
   return'<button type="button" class="row" data-do="k" data-id="'+k.id+'"><span class="rt"><b>'+esc(vname(k.vendorId)||k.name)+'</b><span class="side'+(soon?' bad':'')+'">'+(n===null?(can('edit')?'到期日待補':''):n<0?'已過期':soon?'剩 '+n+' 天':roc(k.end)+' 到期')+'</span></span><span class="sub">'+[vname(k.vendorId)?k.name:'',k.amount!==''?(k.per||'')+' '+money(k.amount):''].filter(Boolean).map(esc).join('・')+(can('read')&&!k.vis?' '+tag('不公開'):'')+'</span></button>'}
 /** 合約＝目前有簽約的廠商；廠商＝沒有簽約、但有合作紀錄的廠商 */
 function pVendors(){var cur={},E=can('edit');S.d.contracts.forEach(function(k){if(k.vendorId&&(!k.end||days(k.end)>=0))cur[k.vendorId]=1});
@@ -676,8 +677,8 @@ function bookForm(ym){var n=0,VN=S.d.vendors.filter(function(v){return!v.stop}).
 
 /* ---------- 流程 ---------- */
 function pSop(){var T=S.d.settings.tiers,p=0;return'<div class="wrap"><div class="head"><h1>東西壞了怎麼處理</h1></div><p style="max-width:40em;margin-bottom:22px">每件維修都走同樣七步。前一步的資料沒齊，系統不會讓它往下走；真的有特殊情況，可以寫原因繼續，但會留下紀錄。</p><section><ol class="steps">'+S.d.stages.map(function(s,i){return'<li style="--c:var(--s'+(i+1)+')"><span class="stg">'+(i+1)+'</span><div><h3>'+s+'</h3><p>'+STEPDO[i][0]+'</p><p class="small mute">'+STEPDO[i][1]+'</p></div></li>'}).join('')+'</ol></section>'+
-  '<section><h2>多少錢要問幾家、誰決定</h2><table><thead><tr><th>含稅金額</th><th>廠商報價</th><th>核定</th></tr></thead><tbody>'+T.map(function(t){var a=t.upto===''?'超過 '+money(p):(p?'超過 '+p.toLocaleString('en-US')+' 到 ':'')+money(t.upto)+(p?'':'以內');if(t.upto!=='')p=t.upto;return'<tr><td>'+a+'</td><td>'+t.quotes+' 家'+(t.online?'，加網路比價':'')+'</td><td>'+APPROVE[t.approve]+'</td></tr>'}).join('')+'</tbody></table><p class="small mute" style="margin-top:10px">共用部分的重大修繕依《公寓大廈管理條例》第 11 條要經區分所有權人會議決議。多少錢算重大，以規約或區權會決議為準。</p></section>'+
-  '<section><h2>可以先修再補資料的情況</h2><ul class="bul"><li>有人受傷或受困的危險</li><li>停電、停水、淹水、瓦斯異味</li><li>消防設備失效，或大門、車道無法進出</li></ul><p style="margin-top:10px">通報時把急迫程度選「緊急」，就能直接進入施工。結案前一定要補上報價和核定。</p></section>'+
+  '<section><h2>多少錢要問幾家、誰決定</h2><table><thead><tr><th>含稅金額</th><th>廠商報價</th><th>核定</th></tr></thead><tbody>'+T.map(function(t){var a=tierLabel(t,p===0?'':p);if(t.upto!=='')p=t.upto;return'<tr><td>'+a+'</td><td>'+t.quotes+' 家'+(t.online?'，加網路比價':'')+'</td><td>'+APPROVE[t.approve]+'</td></tr>'}).join('')+'</tbody></table><p class="small mute" style="margin-top:10px">誰決定，照本大樓規約〈財務收支程序〉第二條：5,000 元以內授權主委先行動支，事後報委員會追認；未達 10 萬元由管理委員會議決；10 萬元以上要區分所有權人會議授權，同一工程不能用分期付款、分期施工規避。要幾家報價規約沒有規定，是管委會自己訂的。</p></section>'+
+  '<section><h2>可以先修再補資料的情況</h2><ul class="bul"><li>有人受傷或受困的危險</li><li>停電、停水、淹水、瓦斯異味</li><li>消防設備失效，或大門、車道無法進出</li></ul><p style="margin-top:10px">通報時把急迫程度選「緊急」，就能直接進入施工。結案前一定要補上報價和核定。</p><p class="small mute" style="margin-top:10px">規約對緊急修繕的規定：與大樓安全、消防、機電或住戶生命財產安全有關的設備，未達 10 萬元由主委會同 2 位以上委員同意後先行動支，事後報委員會追認；10 萬元以上要會同 5 位以上委員，事後報區權會追認。有 4 位委員表示異議就要立即停止，只能先做防止損害擴大的修繕。另外，115 年 7 月例會決議：報價超過 1 萬元，不論是否緊急，都要先公告到委員群組。</p></section>'+
   '<section><h2>詢價前要先弄清楚的事</h2>'+Object.keys(TRADES).map(function(k){return'<details><summary>'+k+'</summary><ul>'+TRADES[k].map(function(x){return'<li>'+x+'</li>'}).join('')+'</ul></details>'}).join('')+'</section>'+
   '<section><h2>收到報價後檢查</h2><ul class="bul"><li>每家的範圍、數量是不是一樣，有沒有漏項</li><li>有沒有同一項目重複計價</li><li>含稅還是未稅</li><li>清運、高空作業、測試費有沒有算進去</li><li>請款時，請款單的每一項都要在原報價單上找得到</li></ul></section></div>'}
 
@@ -691,6 +692,18 @@ function report(){var d=S.d,o=d.cases.filter(isOpen),L=[d.settings.siteName+' �
   var H=d.handover.filter(function(h){return h.term===curTerm()&&!h.done});L.push('','六、交接清單未完成 '+H.length+' 項');H.forEach(function(h){L.push('・'+h.item)});var K=d.tasks.filter(function(t){return t.state!=='完工'});L.push('','七、未完成的待辦 '+K.length+' 件');K.forEach(function(t){L.push('・#'+t.no+' '+t.title)});return L.join('\n')}
 function terms(){var t=[];S.d.handover.forEach(function(h){if(t.indexOf(h.term)<0)t.push(h.term)});return t.sort().reverse()}
 function curTerm(){var t=terms();return t.indexOf(S.term)>=0?S.term:t[0]||''}
+/* ---------- 長期規則：會議決議或規約裡，以後每一屆都要照做的事 ---------- */
+function ruleRow(r){return'<button type="button" class="row" data-do="rule" data-id="'+r.id+'"><span class="rt"><b class="pre">'+esc(r.title)+'</b></span><span class="sub">'+esc(r.src||'')+(r.ended?' '+tag('已停用'):'')+(can('read')&&!r.vis?' '+tag('不公開'):'')+'</span></button>'}
+function pRules(){var R=S.d.rules||[],on=R.filter(function(r){return!r.ended}),off=R.filter(function(r){return r.ended}),g=[];on.forEach(function(r){if(g.indexOf(r.cat)<0)g.push(r.cat)});
+  return'<div class="wrap"><div class="head"><h1>長期規則</h1>'+(can('edit')?btn('newrule','＋ 新增','','go'):'')+'</div><p class="lead">會議決議或規約裡，之後每一屆都要照做的事。每條都寫了出處，點開可以看原文。</p>'+
+    (on.length?g.map(function(k){return sec(esc(k||'其他'),rows(on.filter(function(r){return r.cat===k}).map(ruleRow).join('')))}).join(''):'<p class="mute">還沒有規則。'+(can('edit')?'開會決議了以後都要照做的事，就按「新增」記下來。':'')+'</p>')+
+    (off.length?'<section><details><summary>已停用（'+off.length+'）</summary>'+rows(off.map(ruleRow).join(''))+'</details></section>':'')+'</div>'}
+function ruleView(id){var r=by('rules',id);if(!r)return;var d=r.docId&&by('docs',r.docId);
+  open(r.cat||'長期規則','<p class="pre"><b>'+esc(r.title)+'</b></p>'+(r.detail?'<p class="pre" style="margin-top:10px">'+esc(r.detail)+'</p>':'')+dl([['出處',r.src],['狀態',r.ended?'已停用':''],['公開',can('read')?(r.vis?'住戶看得到':'只有登入的人看得到'):'']])+
+    '<p class="links" style="margin-top:14px">'+(d?lk('doc','看'+esc(d.ym&&DOCT.indexOf(d.type)>=0?rocym(d.ym)+d.type:d.title),d.id):'')+(can('edit')?lk('editrule','修改',id):'')+(can('admin')?lk('del','刪除','rules/'+id):'')+'</p>')}
+function ruleForm(x){var cats=[];(S.d.rules||[]).forEach(function(r){if(r.cat&&cats.indexOf(r.cat)<0)cats.push(r.cat)});
+  var docs=S.d.docs.filter(function(d){return d.type==='會議記錄'||d.type==='區權會紀錄'||d.type==='規約辦法'}).sort(sortDesc('date')).map(function(d){return[d.id,(d.ym&&DOCT.indexOf(d.type)>=0?rocym(d.ym)+' '+d.type:d.title)]});
+  form(x.id?'修改規則':'新增規則',[['cat','分類','text',{req:1,list:cats,ph:'例：採購與請款'}],['title','規則','area',{req:1,hint:'一條寫一件事，寫到下一屆看了就知道怎麼做。'}],['detail','說明','area',{hint:'為什麼這樣訂、怎麼算。可以不寫。'}],['src','出處','text',{ph:'例：115 年 7 月例會 議題一、規約第 5 條'}],['docId','原文在哪一份文件','sel',{opts:[['','沒有或不在網站上']].concat(docs)}],['ended','已停用','check',{hint:'被新的決議取代、或不再適用時勾起來，紀錄會留著。'}],['vis','住戶看得到','check',{hint:'只和內部作業、廠商合約有關的，不用公開。'}]],x,function(o){return send('save',{table:'rules',id:x.id,rev:x.rev,data:o},x.id?'已修改':'已新增')})}
 function pHand(){if(!can('read'))return pHome();var t=curTerm(),L=S.d.handover.filter(function(h){return h.term===t}),n=L.filter(function(h){return h.done}).length,g=[];L.forEach(function(h){if(g.indexOf(h.grp)<0)g.push(h.grp)});
   var list=t?'<section style="margin-top:6px">'+(terms().length>1?'<select id="fterm" aria-label="屆期" style="margin-bottom:16px">'+terms().map(function(x){return'<option'+(x===t?' selected':'')+'>'+esc(x)+'</option>'}).join('')+'</select>':'')+'<div class="sh"><h2>'+esc(t)+'交接清單</h2><span class="small mute">完成 '+n+'／'+L.length+'</span></div><div class="bar"><i style="width:'+Math.round(n/L.length*100)+'%"></i></div>'+
       g.map(function(k){return'<h3 style="margin:22px 0 6px">'+esc(k)+'</h3>'+L.filter(function(h){return h.grp===k}).map(function(h){return'<div class="check'+(h.done?' done':'')+'"><input type="checkbox" id="h'+h.id+'" data-tick="'+h.id+'"'+(h.done?' checked':'')+(can('edit')?'':' disabled')+'><label for="h'+h.id+'"><b>'+esc(h.item)+'</b>'+(h.detail&&!h.done?'<span class="sub">'+esc(h.detail)+'</span>':'')+(h.owner||h.note?'<span class="sub">'+esc([h.owner&&'負責：'+h.owner,h.note].filter(Boolean).join('；'))+'</span>':'')+(h.done?'<span class="sub">'+esc(h.doneBy)+' '+roc(h.doneAt)+'</span>':'')+'</label>'+(can('edit')?lk('edith','備註',h.id):'')+'</div>'}).join('')}).join('')+
@@ -707,9 +720,9 @@ function gb(n){return n>=1073741824?(n/1073741824).toFixed(1)+' GB':Math.max(1,M
 function pAdmin(){if(!can('admin'))return pHome();var d=S.d,s=d.settings,st=d.storage,
   M=d.members.slice().sort(function(a,b){return(b.pending-a.pending)||(b.active-a.active)||((b.role==='admin')-(a.role==='admin'))});
   return'<div class="wrap"><div class="head"><h1>管理</h1></div>'+
-  sec('成員',rows(M.map(function(m){return'<button type="button" class="row" data-do="editm" data-id="'+m.id+'"><span class="rt"><b>'+esc(m.name)+'</b><span class="side'+(m.pending||m.active?'':' bad')+'">'+(m.pending?'':m.active?(m.role==='admin'?'主委':''):'已停用')+'</span></span><span class="sub">'+esc([m.title,m.email,!m.pending&&m.active&&!m.lastLogin?'還沒登入過':''].filter(Boolean).join('・'))+'</span>'+(m.pending?'<span class="need">申請加入，等你核准</span>':'')+'</button>'}).join(''))+'<p class="small mute" style="margin-top:10px">看資料不用登入，住戶和委員看到的一樣。總幹事可以新增、修改；核定、刪除、成員與設定只有主委可以。</p>',lk('newm','新增')).replace('<section>','<section style="margin-top:6px">')+
-  sec('詢價門檻','<table><thead><tr><th>含稅金額</th><th>報價</th><th>核定</th></tr></thead><tbody>'+s.tiers.map(function(t){return'<tr><td class="num">'+(t.upto===''?'再往上':money(t.upto)+'內')+'</td><td class="num">'+t.quotes+' 家</td><td>'+APPROVE[t.approve]+'</td></tr>'}).join('')+'</tbody></table>',lk('tiers','修改'))+
-  sec('設定',dl([['名稱',s.siteName],['屆期',s.term],['通行碼',s.residentCode||'沒有設定，住戶直接看'],['到期提醒',s.remindDays+' 天前']]),lk('settings','修改'))+
+  sec('成員',rows(M.map(function(m){return'<button type="button" class="row" data-do="editm" data-id="'+m.id+'"><span class="rt"><b>'+esc(m.name)+'</b><span class="side'+(m.pending||m.active?'':' bad')+'">'+(m.pending?'':m.active?(m.role==='admin'?'主委':''):'已停用')+'</span></span><span class="sub">'+esc([m.title,m.email,!m.pending&&m.active&&!m.lastLogin?'還沒登入過':''].filter(Boolean).join('・'))+'</span>'+(m.pending?'<span class="need">申請加入，等你核准</span>':'')+'</button>'}).join(''))+'<p class="small mute" style="margin-top:10px">看資料不用登入，住戶看到的是公開的部分。委員和總幹事同一級，登入後都可以新增、修改；核定、刪除、成員與設定只有主委可以。</p>',lk('newm','新增')).replace('<section>','<section style="margin-top:6px">')+
+  sec('詢價門檻','<table><thead><tr><th>含稅金額</th><th>報價</th><th>核定</th></tr></thead><tbody>'+s.tiers.map(function(t,i){return'<tr><td class="num">'+tierLabel(t,i?s.tiers[i-1].upto:'')+'</td><td class="num">'+t.quotes+' 家</td><td>'+APPROVE[t.approve]+'</td></tr>'}).join('')+'</tbody></table>',lk('tiers','修改'))+
+  sec('設定',dl([['名稱',s.siteName],['屆期',s.term],['通行碼',s.residentCode||'沒有設定，住戶直接看']]),lk('settings','修改'))+
   sec('空間與備份',(st?'<p>雲端硬碟已用 '+gb(st.used)+'，共 '+gb(st.limit)+'。</p><div class="bar"><i style="width:'+Math.max(1,Math.round(st.used/st.limit*100))+'%"></i></div>':'')+'<p class="small mute">照片上傳前會自動縮小，一張約 0.3 MB。試算表每週自動備份一次。</p><p class="links">'+lk('export','匯出全部資料')+lk('import','匯入資料')+'</p>')+
   '<section>'+(d.trash.length?'<details><summary>已刪除（'+d.trash.length+'）</summary><div class="rows">'+d.trash.map(function(x){return'<div class="row"><span class="rt"><span>'+esc(x.title)+'</span>'+lk('restore','還原',x.table+'/'+x.id)+'</span></div>'}).join('')+'</div></details>':'')+
   '<details><summary>最近的操作紀錄</summary><ul class="log">'+d.logs.slice(-60).reverse().map(function(l){return'<li><b>'+esc(l.act)+'</b> '+esc(l.title)+' <span class="small mute">'+esc(l.who+' '+roc(l.at)+l.at.slice(10))+'</span>'+(l.text?'<p class="small pre">'+esc(l.text)+'</p>':'')+'</li>'}).join('')+'</ul></details></section></div>'}
@@ -756,14 +769,14 @@ function kForm(k){form(k.id?'修改合約':'新增合約',[['name','合約名稱
 function memberForm(m){var P=m.pending,F=[['',[['name','姓名','text',{req:1}],['title','職稱','text',{ph:'財務委員、總幹事'}]],'two']];
   if(m.id)F.push(['e','<p class="mute">Google 帳號：'+esc(m.email)+'</p>','html']);
   else F.push(['email','對方的 Google 帳號','text',{req:1,ph:'someone@gmail.com',hint:'對方用這個帳號登入就能直接使用。不知道帳號的話，請對方自己到網站按「登入」送出申請，你再核准。'}]);
-  F.push(['role','權限','sel',{opts:[['member','總幹事：可以新增和修改'],['admin','主委：再加上核定、刪除、成員與設定']]}],['term','屆期','text',{ph:'116年度'}]);
+  F.push(['role','權限','sel',{opts:[['member','委員、總幹事：可以新增和修改'],['admin','主委：再加上核定、刪除、成員與設定']]}],['term','屆期','text',{ph:'116年度'}]);
   if(m.id&&!P)F.push(['active','啟用','check',{hint:'取消後立刻登出，資料和操作紀錄會保留。'}]);
   if(P)F.push(['r','<div>'+lk('reject','不認識這個人，拒絕',m.id)+'</div>','html']);
   form(P?'核准申請':m.id?'修改成員':'新增成員',F,Object.assign({role:'member',term:S.d.settings.term,active:true},m),function(o){return send('member',{id:m.id,data:o},P?'已核准':'已儲存')},P?'核准':'儲存')}
 
 /* ---------- 動作 ---------- */
 var DO={
- close:function(){close()},reload:function(){location.reload()},login:login,view:view,doc:docView,
+ close:function(){close()},reload:function(){location.reload()},login:login,view:view,doc:docView,rule:ruleView,newrule:function(){ruleForm({vis:false})},editrule:function(id){ruleForm(by('rules',id))},
  logoutall:function(){(DEMO?Promise.resolve():call('logoutAll')).then(function(){DO.logout();toast('所有裝置都登出了')})},
  logout:function(){if(!DEMO)call('logout');S.token='';mem.set('token','');close(true);S.d.me=null;if(DEMO)$('#dw').value='';load()},
  st:function(id){S.filter.st=id;render()},
@@ -888,7 +901,7 @@ var DO={
  pause:function(id){var c=by('cases',id);form('暫緩',[['h','<p class="hint" style="margin-top:0">目前在「'+esc(c.stage)+'」。暫緩後會排到清單最下面，按「恢復進行」就回到這一步。</p>','html'],['note','原因','area',{hint:'可以不寫。寫了，之後接手的人才知道為什麼先停。'}]],{},function(o){return send('hold',{id:id,rev:c.rev,value:'暫緩',note:o.note},'已暫緩')},'暫緩')},
  hold:function(id){var c=by('cases',id);form('取消這件',[['note','原因','area',{req:1}]],{},function(o){return send('hold',{id:id,rev:c.rev,value:'取消',note:o.note},'已取消')},'取消這件')},
  resume:function(id){act('hold',{id:id,value:''},'已恢復')},
- urgent:function(id){var c=by('cases',id);form('緊急搶修',[['h','<p>會直接進入施工。結案前仍要補上報價和核定。</p>','html'],['note','為什麼不能等','area',{req:1}]],{},function(o){return send('urgent',{id:id,rev:c.rev,note:o.note},'已進入施工')},'開始搶修')},
+ urgent:function(id){var c=by('cases',id);form('緊急搶修',[['h','<p>會直接進入施工。結案前仍要補上報價和核定。</p>','html'],['note','為什麼不能等','area',{req:1,hint:'也寫下同意的委員是哪幾位：未達 10 萬元要 2 位以上，10 萬元以上要 5 位以上（規約〈財務收支程序〉第二條）。報價超過 1 萬元要先貼到委員群組。'}]],{},function(o){return send('urgent',{id:id,rev:c.rev,note:o.note},'已進入施工')},'開始搶修')},
  work:function(id){var c=by('cases',id);form('施工安排',[['vendorId','施作廠商','sel',{opts:[['','請選擇']].concat(S.d.vendors.map(function(v){return[v.id,v.name]}))}],['workDate','施工日','date'],['note','內部備註','area']],c,function(o){return saveCase(c,o)})},
  finish:function(id){var c=by('cases',id);form('驗收結果',[['h',(c.accept?'<div class="panel plain"><b>當初寫的驗收標準</b><p class="pre">'+esc(c.accept)+'</p></div>':''),'html'],['doneDate','完工日','date',{req:1}],['result','驗收結果','area',{hint:'對照標準逐項寫。'}],['actual','實付金額','num',{hint:c.approvedAmount!==''?'核定金額是 '+money(c.approvedAmount)+'。請款單每一項都要在原報價單找得到。':''}],['overrun','和核定金額不同的原因','area'],['',[['warrantyEnd','保固到期日','date'],['payDate','付款日','date']],'two'],['noWarranty','這件沒有保固','check'],['note','內部備註','area']],Object.assign({},c,{doneDate:c.doneDate||today()}),function(o){return saveCase(c,o)})},
  up:function(p){var a=p.split('/');form('上傳',[['files','選擇檔案','file',{req:1,many:1,accept:a[2]==='before'||a[2]==='after'?'image/*':''}]],{},function(o){return upload(o.files,a[0],a[1],a[2])},'上傳')},
@@ -906,7 +919,7 @@ var DO={
  del2:function(id){send('trash',{table:'handover',id:id},'已刪除').then(function(){close(true)}).catch(function(e){toast(e.message)})},
  newm:function(){memberForm({})},editm:function(id){memberForm(by('members',id))},
  reject:function(id){send('reject',{id:id},'已拒絕').then(function(){close(true)}).catch(function(e){toast(e.message)})},
- settings:function(){var s=S.d.settings;form('網站設定',[['siteName','網站名稱','text',{req:1}],['term','目前屆期','text'],['residentCode','住戶通行碼（可以不設）','text',{hint:'留白：住戶直接看、直接回報。填了：每支手機要先輸入一次才能看和回報。'}],['remindDays','合約到期前幾天提醒','num']],s,function(o){return send('settings',{data:o})})},
+ settings:function(){var s=S.d.settings;form('網站設定',[['siteName','網站名稱','text',{req:1}],['term','目前屆期','text'],['residentCode','住戶通行碼（可以不設）','text',{hint:'留白：住戶直接看、直接回報。填了：每支手機要先輸入一次才能看和回報。'}]],s,function(o){return send('settings',{data:o})})},
  tiers:function(){var T=S.d.settings.tiers,F=[['h','<p>金額由小到大，都是含稅總價。改動會留下紀錄。</p>','html']],v={};T.forEach(function(t,i){v['u'+i]=t.upto;v['q'+i]=t.quotes;v['a'+i]=t.approve;v['o'+i]=t.online;F.push(['','','html'],['',[(i<T.length-1?['u'+i,'第 '+(i+1)+' 級：多少元以內','num',{req:1}]:['x','<p><b>第 '+(i+1)+' 級：再往上都算</b></p>','html']),['q'+i,'要幾家報價','sel',{opts:['1','2','3','4','5']}],['a'+i,'誰決定','sel',{opts:Object.keys(APPROVE).map(function(k){return[k,APPROVE[k]]})}]],'two'],['o'+i,'要上網比價','check'])});
   form('詢價門檻',F,v,function(o){return send('settings',{data:{tiers:T.map(function(t,i){return{upto:i<T.length-1?o['u'+i]:'',quotes:o['q'+i],approve:o['a'+i],online:o['o'+i]}})}})})},
  export:function(){call('exportData').then(function(r){if(!r.ok)throw new Error(r.error);var t=JSON.stringify(r.data);if(INFRAME)return toast('這個預覽環境不能下載檔案，上線後可以');var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([t],{type:'application/json'}));a.download=S.d.settings.siteName+' 資料匯出 '+today()+'.json';a.click()}).catch(function(e){toast(e.message)})},
@@ -922,7 +935,7 @@ function render(){
   var N=[['home','首頁'],['tasks','待辦'],['cases','維修'],['money','收支'],['docs','文件'],['vendors','廠商']];$('#nav').innerHTML=d.locked?'':N.map(function(x){var on=x[0]===p||p==='case'&&x[0]==='cases'||p==='vendor'&&x[0]==='vendors'||p==='ledger'&&x[0]==='money';return'<a href="#'+x[0]+'"'+(on?' class="on" aria-current="page"':'')+'>'+x[1]+'</a>'}).join('');$('nav').hidden=!!d.locked;
   var M=$('#main');
   if(d.locked){M.innerHTML=pLocked();$('#rcf').onsubmit=function(e){e.preventDefault();S.rc=$('#rc').value.trim();mem.set('rc',S.rc);load()};return}
-  M.innerHTML=p==='case'?pCase(m[2]):p==='vendor'?pVendor(m[2]):p==='ledger'?pLedger(m[2]):({money:pMoney,tasks:pTasks,cases:pCases,docs:pDocs,vendors:pVendors,sop:pSop,handover:pHand,admin:pAdmin}[p]||pHome)();
+  M.innerHTML=p==='case'?pCase(m[2]):p==='vendor'?pVendor(m[2]):p==='ledger'?pLedger(m[2]):({money:pMoney,tasks:pTasks,cases:pCases,docs:pDocs,vendors:pVendors,sop:pSop,rules:pRules,handover:pHand,admin:pAdmin}[p]||pHome)();
   lazy();if(p==='handover')calendar();if(h!==last){scrollTo(0,0);last=h}
 }
 addEventListener('hashchange',function(){close(true);render()});

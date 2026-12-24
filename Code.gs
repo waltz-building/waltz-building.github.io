@@ -27,7 +27,7 @@ var MAX_BODY = 16 * 1024 * 1024;
    畫面上的按鈕只是方便，真正的把關在這裡。 */
 var ROLES = {
   admin:  { label: '主委',         perms: ['read', 'comment', 'edit', 'approve', 'admin'] },
-  member: { label: '總幹事',       perms: ['read', 'comment', 'edit'] }
+  member: { label: '委員、總幹事', perms: ['read', 'comment', 'edit'] }   // 委員和總幹事同一級：都能新增、修改
 };
 
 /*
@@ -65,6 +65,10 @@ var TABLES = {
     ['id', '系統編號', 's', 'px'], ['type', '種類', 's', 'p'], ['ym', '年月', 's', 'p'],
     ['title', '標題', 's', 'p'], ['date', '日期', 'd', 'p'], ['summary', '重點', 'l', 'p'],
     ['decisions', '決議事項', 'l', 'p'], ['link', '網址', 'u', 'p'], ['vis', '住戶可見', 'b', 'p']
+  ] },
+  rules: { sheet: '長期規則', perm: 'edit', cols: [
+    ['id', '系統編號', 's', 'px'], ['cat', '分類', 's', 'p'], ['title', '規則', 'l', 'p'], ['detail', '說明', 'l', 'p'],
+    ['src', '出處', 's', 'p'], ['docId', '來源文件', 's', 'p'], ['ended', '已停用', 'b', 'p'], ['vis', '住戶可見', 'b', 'p']
   ] },
   vendors: { sheet: '廠商', perm: 'edit', cols: [
     ['id', '系統編號', 's', 'px'], ['name', '名稱', 's', 'p'], ['trade', '類別', 's', 'p'],
@@ -136,7 +140,7 @@ var TABLES = {
 /* 每張表共用的管理欄位 */
 var COMMON = [['rev', '版本', 'n', 'x'], ['deleted', '刪除日', 's', 'x']];
 
-var REQUIRED = { cases: 'title', docs: 'title', vendors: 'name', contracts: 'name', quotes: 'vendor',
+var REQUIRED = { cases: 'title', docs: 'title', rules: 'title', vendors: 'name', contracts: 'name', quotes: 'vendor',
                  handover: 'item', tasks: 'title', repeats: 'title', ledger: 'item' };
 
 var DEFAULT_SETTINGS = {
@@ -147,11 +151,12 @@ var DEFAULT_SETTINGS = {
   boardApi: 'https://script.google.com/macros/s/AKfycbwcVvhO2TWvPG8QYAA6bbokk9nh4a6josC_gZAFKaYug66ZAYfdbnvIdacuBeYAuERD/exec',
   remindDays: 90,
   /* 詢價門檻，由小到大。upto 空白代表沒有上限。approve：none 不用核定、chair 主委核定、committee 要委員會決議、owners 要區權會決議或授權 */
+  /* 依本大樓規約〈財務收支程序〉第二條：5,000 元以內授權主委先行動支、事後報委員會追認；
+     未達 10 萬元由管理委員會議決；10 萬元以上要區分所有權人會議授權。幾家報價規約沒有規定，可在「管理」調整。 */
   tiers: [
-    { upto: 3000,   quotes: 1, online: true, approve: 'none' },
-    { upto: 30000,  quotes: 2, online: true, approve: 'chair' },
-    { upto: 100000, quotes: 3, online: true, approve: 'committee' },
-    { upto: '',     quotes: 3, online: true, approve: 'owners' }
+    { upto: 5000,  quotes: 1, online: true, approve: 'chair' },
+    { upto: 99999, quotes: 2, online: true, approve: 'committee' },
+    { upto: '',    quotes: 3, online: true, approve: 'owners' }
   ]
 };
 
@@ -758,7 +763,7 @@ function loadCached_(me, rc) {
 function part_(me) {
   var D = DIRTY_, only = {}, P = {};
   if (D.cases || D.quotes) only.cases = 1;
-  ['quotes', 'files', 'docs', 'contracts', 'vendors', 'tasks', 'repeats', 'handover', 'ledger', 'comments', 'members'].forEach(function (k) { if (D[k]) only[k] = 1; });
+  ['quotes', 'files', 'docs', 'rules', 'contracts', 'vendors', 'tasks', 'repeats', 'handover', 'ledger', 'comments', 'members'].forEach(function (k) { if (D[k]) only[k] = 1; });
   if (D.fees || D.feefix) only.fee = 1;
   var full = load_(me, '', only);
   Object.keys(only).forEach(function (k) { if (k in full) P[k] = full[k]; });
@@ -796,6 +801,7 @@ function load_(me, rc, only, known) {
   // 決標前，報價金額只有登入者看得到，避免廠商互相知道價錢
   if (want('quotes')) out.quotes = strip_(live_('quotes').filter(function (q) { return okCase[q.caseId] && (member || decided_(okCase[q.caseId])); }), 'quotes', member);
   if (want('docs')) out.docs = strip_(live_('docs').filter(function (d) { return member || d.vis; }), 'docs', member);
+  if (want('rules')) out.rules = strip_(live_('rules').filter(function (d) { return member || d.vis; }), 'rules', member);
   if (want('contracts')) out.contracts = strip_(live_('contracts').filter(function (d) { return member || d.vis; }), 'contracts', member);
   if (want('vendors')) out.vendors = strip_(live_('vendors'), 'vendors', member);
   if (want('files')) out.files = strip_(live_('files').filter(function (f) { return member || filePublic_(f); }), 'files', member);
@@ -819,7 +825,7 @@ function load_(me, rc, only, known) {
     out.settings.residentCode = prop_('RESIDENT_CODE');
     if (want('trash')) {
       out.trash = [];
-      ['cases', 'quotes', 'docs', 'vendors', 'contracts', 'handover', 'tasks', 'repeats', 'ledger'].forEach(function (t) {
+      ['cases', 'quotes', 'docs', 'rules', 'vendors', 'contracts', 'handover', 'tasks', 'repeats', 'ledger'].forEach(function (t) {
         table_(t).rows.forEach(function (r) {
           if (r.deleted) out.trash.push({ table: t, id: r.id, title: r.title || r.name || r.vendor || r.item, deleted: r.deleted });
         });
@@ -1593,7 +1599,7 @@ function newTerm_(q, me) {
 
 /* ================= 匯出、匯入、備份 ================= */
 
-var PORTABLE = ['vendors', 'cases', 'quotes', 'comments', 'docs', 'contracts', 'handover', 'tasks', 'repeats', 'ledger', 'fees', 'feefix', 'files', 'logs'];
+var PORTABLE = ['vendors', 'cases', 'quotes', 'comments', 'docs', 'rules', 'contracts', 'handover', 'tasks', 'repeats', 'ledger', 'fees', 'feefix', 'files', 'logs'];
 function export_() {
   var out = { format: 'community-site-1', at: now_(), settings: getSettings_() };
   PORTABLE.forEach(function (t) { out[t] = strip_(live_(t), t, true); });
