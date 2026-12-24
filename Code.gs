@@ -846,8 +846,8 @@ function save_(q, me) {
   if (q.id && q.rev && Number(q.rev) !== Number(o.rev)) {
     throw new Error('剛剛有人改過這筆資料，請重新整理後再改一次，避免蓋掉對方的內容');
   }
-  if (t === 'ledger' && q.id && o.note === AUTO_NOTE) throw new Error('這一筆是自動帶入的，不能改。要重來，請主委刪除後到「記帳」重新確認');
-  if (t === 'ledger' && !q.id && d.note === AUTO_NOTE) d.note = '';
+  if (t === 'ledger' && q.id && String(o.note).indexOf(AUTO_NOTE) === 0) throw new Error('這一筆是自動帶入的，不能改。要重來，請主委刪除後到「記帳」重新確認');
+  if (t === 'ledger' && !q.id && String(d.note || '').indexOf(AUTO_NOTE) === 0) d.note = '';
   if (t === 'cases' && q.id && o.approvedAt) {
     ['chosen', 'reason'].forEach(function (k) {
       if (k in d && d[k] !== o[k]) throw new Error('已經核定，要改選廠商請先退回詢價');
@@ -1317,9 +1317,23 @@ var LEDGER_GROUPS = ['管理費收入', '其他收入', '固定定額支出', '�
 var AUTO_NOTE = '自動帶入，已確認';
 /** 手續費回補：上個月被扣的代收手續費合計。金額由這裡算，前端送什麼數字都不採用。 */
 function feeBack_(ym) {
-  var a = ym.split('-'), d = new Date(Date.UTC(+a[0], +a[1] - 2, 1)), pm = d.toISOString().slice(0, 7), amt = 0;
-  feeStatCached_().months.forEach(function (s) { if (s.m === pm) amt += Number(s.fee) || 0; });
-  return { pm: pm, item: (+pm.slice(5)) + '月手續費回補', amount: amt };
+  var prev = function (m, n) { var a = m.split('-'); return new Date(Date.UTC(+a[0], +a[1] - 1 - n, 1)).toISOString().slice(0, 7); };
+  var pm = prev(ym, 1), lo = prev(ym, 12), C = {}, by = {};
+  // 已經回補過的月份：之前各月管理費收入裡名稱有「手續費」的項目，名稱寫幾月就算那幾個月（沒寫月份、金額不是 0 的算前一個月）
+  live_('ledger').forEach(function (l) {
+    if (l.grp !== '管理費收入' || !/手續費/.test(l.item) || l.ym >= ym) return;
+    var mm = /(\d{1,2}(?:\s*[、,.，．]\s*\d{1,2})*)\s*月/.exec(l.item);
+    var K = mm ? mm[1].split(/[^\d]+/).map(Number) : (Number(l.amount) ? [+prev(l.ym, 1).slice(5)] : []);
+    K.forEach(function (k) { for (var i = 0; i < 12; i++) { var m = prev(l.ym, i); if (+m.slice(5) === k) { C[m] = 1; break; } } });
+  });
+  feeStatCached_().months.forEach(function (s) { var f = Number(s.fee) || 0; if (f && s.m < ym && s.m >= lo && !C[s.m]) by[s.m] = (by[s.m] || 0) + f; });
+  var M = Object.keys(by).sort(), amt = 0, run = {}, k = pm, late = [];
+  M.forEach(function (m) { amt += by[m]; });
+  for (var i = M.length - 1; i >= 0 && M[i] === k; i--) { run[M[i]] = 1; k = prev(k, 1); }
+  M.forEach(function (m) { if (!run[m]) late.push(+m.slice(5)); });
+  return { pm: pm, amount: amt,
+           item: (M.length ? M.map(function (m) { return +m.slice(5); }).join('、') : +pm.slice(5)) + '月手續費回補',
+           detail: (late.length ? '補' + late.join('、') + '月手續費。' : '') + M.map(function (m) { return (+m.slice(5)) + '月 ' + by[m].toLocaleString('en-US'); }).join('、') };
 }
 function ledgerCheck_(o) {
   if (!/^\d{4}-\d{2}$/.test(o.ym)) throw new Error('請選月份');
@@ -1349,9 +1363,9 @@ function ledgerAdd_(q, me) {
     if (r.auto === 'feeback') {
       if (!/^\d{4}-\d{2}$/.test(ym)) throw new Error('請選月份');
       var b = feeBack_(ym);
-      if (!b.amount) throw new Error('上個月沒有被扣手續費，沒有可以回補的金額');
+      if (!b.amount) throw new Error('沒有還沒回補的手續費，沒有可以回補的金額');
       if (live_('ledger').some(function (l) { return l.ym === ym && l.grp === '管理費收入' && /手續費/.test(l.item); })) throw new Error('這個月的手續費回補已經記過了');
-      o.grp = '管理費收入'; o.item = b.item; o.amount = b.amount; o.got = ''; o.due = ''; o.vendor = ''; o.note = AUTO_NOTE;
+      o.grp = '管理費收入'; o.item = b.item; o.amount = b.amount; o.got = ''; o.due = ''; o.vendor = ''; o.note = AUTO_NOTE + '；' + b.detail;
     }
     ledgerCheck_(o);
     o._photos = (r.photos || []).slice(0, 3);
