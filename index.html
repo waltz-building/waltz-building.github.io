@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Q0WU384Kn+yvurMfaOgtStVgJsD/R3uHP6XOabPn3tw=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-G8tYeFzR7yzGyoIpJ+VcufrrRAbDONANa3e+CyH0aNU=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -138,7 +138,11 @@ th,td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .tot{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.tot>div{background:var(--c);border-radius:4px;padding:9px 10px;font-size:14px;font-weight:700}.tot b{display:block;font-size:19px}
 .cbs+input{margin-top:6px}
 .pick{position:relative}.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
-.lvl+.sh,.small+.sh{margin-top:20px}
+.lvl+.sh,.small+.sh,.lcd+.sh{margin-top:20px}
+.lch{background:var(--slip);border:1.5px solid var(--ink);border-radius:4px;padding:8px 6px 2px;overflow:hidden}.lch svg{display:block}
+.lch .gl{stroke:var(--line);stroke-width:1}.lch .tk{font-size:11px;fill:var(--mute)}.lch .cx{stroke:var(--mute);stroke-width:1}
+.lch .ln{fill:none;stroke:var(--blue);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.lch .pt{fill:var(--blue);stroke:var(--slip);stroke-width:2}.lch .pt.on{fill:var(--ink)}
+.lcd{margin-top:6px}.lcd summary{cursor:pointer}#lcr{font-weight:700;font-variant-numeric:tabular-nums}
 .lvl{background:var(--s5);border:1.5px solid var(--ink);border-radius:4px;padding:12px 14px;font-weight:700}.lvl b{display:block;font-size:32px;line-height:1.25}.lvl .sub{display:block;margin:2px 0 0;font-weight:400;color:var(--ink)}
 .lt .mr{display:grid;grid-template-columns:minmax(0,1.15fr) 1fr 1fr 1fr;gap:6px;align-items:baseline;padding:9px 10px;font-size:14px;color:var(--ink);text-decoration:none}.lt a.mr{border-top:1px solid var(--line)}.lt .mr>*+*{text-align:right}
 .lt .mr.m5{grid-template-columns:minmax(0,.8fr) 1fr 1fr .8fr .8fr;font-size:13px}.lt button.mr{width:100%;border:0;border-top:1px solid var(--line);background:none;text-align:left;margin:0}
@@ -657,13 +661,32 @@ function pLedger(ym){var E=can('edit'),t=lio(ym),pm=ymAdd(ym,-1),M=lmonths(),G=f
    '<div class="tot"><div style="--c:var(--s7)">本期收入合計<b class="num">'+num(t.i)+'</b></div><div style="--c:var(--s1)">本期支出合計<b class="num">'+num(t.o)+'</b></div><div style="--c:var(--s0)">本期結餘<b class="num">'+num(t.i-t.o)+'</b></div></div>'+
    '<div class="led">'+lbox(lof(pm,LGS[5]),LGS[5],rocym(pm)+'銀行餘額','','存款合計')+lbox(lof(ym,LGS[5]),LGS[5],rocym(ym)+'銀行餘額','','存款合計')+'</div><p class="sign"><span>主委</span><span>監委</span><span>財委</span><span>製表</span></p><p class="small mute noprint" style="margin-top:14px">點任何一項可以看收據照片和備註。</p></div>'}
 /** 收支頁只放兩樣：目前結餘，和過去每個月的收入、支出、結餘。細項在各月報表裡。 */
-function pMoney(){var M=lmonths(),E=can('edit'),B={};S.d.ledger.forEach(function(l){if(l.grp===LGS[5])B[l.ym]=(B[l.ym]||0)+(+l.amount||0)});
-  var bm=Object.keys(B).sort().pop(),lvl=bm?B[bm]:0,after=M.filter(function(m){return!bm||m>bm});after.forEach(function(m){var t=lio(m);lvl+=t.i-t.o});
-  var note=bm?rocym(bm)+'底的存款合計'+(after.length?'，加上之後 '+after.length+' 個月的結餘':''):'還沒記銀行餘額，先用各月結餘加總',
+/** 各月月底結餘。有記銀行餘額的月份用存款合計；沒記的月份，要當月的收入和支出都登錄了，才用上個月的結餘加當月結餘往下推；碰到還沒登錄完的月份就停在上個月。 */
+function lbal(){var B={},ms={},out=[],cur=null,wait='';
+  S.d.ledger.forEach(function(l){ms[l.ym]=1;if(l.grp===LGS[5])B[l.ym]=(B[l.ym]||0)+(+l.amount||0)});lmonths().forEach(function(m){ms[m]=1});
+  var hasBank=Object.keys(B).length>0;
+  Object.keys(ms).sort().some(function(m){var t=lio(m),done=t.i>0&&S.d.ledger.some(function(l){return l.ym===m&&/支出/.test(l.grp)});
+    if(B[m]!=null)cur=B[m];else if(cur==null&&hasBank)return false;else if(done)cur=(cur||0)+t.i-t.o;else{wait=m;return true}
+    out.push({m:m,v:cur,bank:B[m]!=null});return false});
+  return{L:out,wait:wait}}
+/** 月底結餘折線圖：畫在頁面排好之後，寬度跟著畫面。滑過或點一下看那個月的數字。 */
+function lchart(){var el=$('#lchart');if(!el)return;var D=lbal().L.slice(-12),n=D.length,W=Math.max(260,el.clientWidth-14),H=190,pl=40,pr=14,pt=18,pb=24;if(n<2){el.hidden=true;return}
+  var vs=D.map(function(d){return d.v}),lo=Math.min.apply(null,vs),hi=Math.max.apply(null,vs),span=Math.max(hi-lo,1),st=[1e4,2e4,5e4,1e5,2e5,5e5,1e6,2e6,5e6,1e7,2e7,5e7].filter(function(s){return span/s<=4})[0]||1e8;
+  var y0=Math.floor(lo/st)*st,y1=Math.ceil(hi/st)*st;if(y1===y0)y1=y0+st;
+  var sx=(W-pl-pr)/(n-1),X=function(i){return pl+sx*i},Y=function(v){return pt+(H-pt-pb)*(1-(v-y0)/(y1-y0))},g='',every=sx<30?2:1;
+  for(var t=y0;t<=y1+1;t+=st)g+='<line x1="'+pl+'" x2="'+(W-pr)+'" y1="'+Y(t).toFixed(1)+'" y2="'+Y(t).toFixed(1)+'" class="gl"/><text x="'+(pl-6)+'" y="'+(Y(t)+4).toFixed(1)+'" class="tk" text-anchor="end">'+num(t/1e4)+'</text>';
+  D.forEach(function(d,i){if((n-1-i)%every===0)g+='<text x="'+X(i).toFixed(1)+'" y="'+(H-6)+'" class="tk" text-anchor="middle">'+(+d.m.slice(5))+'月</text>'});
+  el.innerHTML='<svg width="'+W+'" height="'+H+'" role="img" aria-label="每月月底結餘折線圖，'+rocym(D[0].m)+'到'+rocym(D[n-1].m)+'。各月數字列在圖下方。"><text x="'+(pl-6)+'" y="10" class="tk" text-anchor="end">萬元</text>'+g+'<line id="lcx" class="cx" y1="'+pt+'" y2="'+(H-pb)+'" hidden/><path d="'+D.map(function(d,i){return(i?'L':'M')+X(i).toFixed(1)+' '+Y(d.v).toFixed(1)}).join('')+'" class="ln"/>'+D.map(function(d,i){return'<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(d.v).toFixed(1)+'" r="'+(i===n-1?5:4)+'" class="pt'+(i===n-1?' on':'')+'"/>'}).join('')+'<rect id="lcv" x="'+(pl-sx/2).toFixed(1)+'" y="0" width="'+(W-pl-pr+sx).toFixed(1)+'" height="'+H+'" fill="transparent" style="touch-action:pan-y"/></svg>';
+  var rd=$('#lcr'),cx=$('#lcx',el),P=el.querySelectorAll('.pt'),show=function(i,line){if(rd)rd.textContent=rocym(D[i].m)+'底　'+num(D[i].v);[].forEach.call(P,function(p,k){p.setAttribute('class','pt'+(k===i?' on':''));p.setAttribute('r',k===i?5:4)});if(line){cx.removeAttribute('hidden');cx.setAttribute('x1',X(i));cx.setAttribute('x2',X(i))}else cx.setAttribute('hidden','')};
+  var pick=function(e){var r=el.querySelector('svg').getBoundingClientRect();show(Math.max(0,Math.min(n-1,Math.round((e.clientX-r.left-pl)/sx))),1)},v=$('#lcv',el);
+  v.addEventListener('pointermove',pick);v.addEventListener('pointerdown',pick);v.addEventListener('pointerleave',function(e){if(e.pointerType==='mouse')show(n-1)});show(n-1)}
+function pMoney(){var M=lmonths(),E=can('edit'),R=lbal(),last=R.L[R.L.length-1],lvl=last?last.v:0;
+  var note=(last?rocym(last.m)+'底'+(last.bank?'的存款合計':'：上次記的存款合計，加上之後各月的結餘'):'還沒有登錄完的月份')+(R.wait?'。'+rocym(R.wait)+'的收入和支出還沒登錄完，登錄完才會更新':''),
    row=function(m){var t=lio(m),n=t.i-t.o;return'<a class="mr" href="#ledger-'+m+'"><b>'+rocym(m)+'</b><span class="num">'+num(t.i)+'</span><span class="num">'+num(t.o)+'</span><b class="num'+(n<0?' bad':'')+'">'+num(n)+'</b></a>'};
   var FN=fee().now.slice().sort(function(a,b){return(b.ym||'')<(a.ym||'')?-1:1}),frow=function(s){return'<button type="button" class="mr m5" data-do="fe" data-id="now|'+esc(s.period)+'"><b>'+esc(s.period)+'</b><span class="num">'+num(s.due)+'</span><span class="num">'+num(s.cumPaid)+'</span><b class="num'+(s.nu?' bad':'')+'">'+(s.nu?s.nu+' 戶':'收齊')+'</b><span class="num">'+num(s.cumFee)+'</span></button>'};
   return'<div class="wrap"><div class="head"><h1>收支</h1>'+(E?'<div class="acts" style="margin:0">'+btn('feeimp','匯入入帳報表')+btn('feecash','手動入帳')+btn('book','＋ 記帳','','go')+'</div>':'')+'</div>'+
-   (M.length||bm?'<div class="lvl"><span>目前結餘</span><b class="num">'+num(lvl)+'</b><span class="sub">'+note+'</span></div>':'')+
+   (M.length||last?'<div class="lvl"><span>目前結餘</span><b class="num">'+num(lvl)+'</b><span class="sub">'+note+'</span></div>':'')+
+   (R.L.length>1?'<div class="sh"><h2>每月月底結餘</h2><span class="small" id="lcr"></span></div><div id="lchart" class="lch"></div><details class="lcd"><summary class="small mute">看各月數字</summary><div class="lt" style="margin-top:6px">'+R.L.slice(-12).reverse().map(function(d){return'<div class="lr"><span>'+rocym(d.m)+'底'+(d.bank?'':'（推算）')+'</span><b class="num">'+num(d.v)+'</b></div>'}).join('')+'</div></details>':'')+
    (FN.length?'<div class="sh"><h2>管理費</h2></div><div class="lt"><h2 class="mr m5" style="--c:'+LC[LGS[0]]+'"><span>期別</span><span>應收</span><span>已收</span><span>未繳</span><span>手續費</span></h2>'+FN.slice(0,3).map(frow).join('')+(FN.length>3?'<details><summary class="lr">更早的期別（'+(FN.length-3)+'）</summary>'+FN.slice(3).map(frow).join('')+'</details>':'')+'</div><p class="small mute" style="margin-top:8px">依匯入的智生活入帳報表，加上手動入帳的現金。手續費會在下個月由保全公司回補。點期別看明細；應收或戶數和智生活後台不一樣時，可以在裡面校正。</p>':E?'<div class="sh"><h2>管理費</h2></div><p class="mute">按「匯入入帳報表」選智生活後台下載的檔案，這裡會列出每一期的應收、已收和幾戶未繳。</p>':'')+
    '<div class="sh"><h2>每月收支</h2></div>'+(M.length?'<div class="lt"><h2 class="mr" style="--c:var(--s0)"><span>月份</span><span>收入</span><span>支出</span><span>結餘</span></h2>'+M.slice(0,12).map(row).join('')+(M.length>12?'<details><summary class="lr">更早的月份（'+(M.length-12)+'）</summary>'+M.slice(12).map(row).join('')+'</details>':'')+'</div><p class="small mute" style="margin-top:8px">點月份看當月的收支明細報表。</p>':'<p class="mute">還沒有資料。'+(E?'按「＋ 記帳」開始。':'')+'</p>')+'</div>'}
 /** 記帳：一次填很多列，一起上傳。項目和廠商可以選也可以自己打。 */
@@ -978,7 +1001,7 @@ function render(){
   var M=$('#main');
   if(d.locked){M.innerHTML=pLocked();$('#rcf').onsubmit=function(e){e.preventDefault();S.rc=$('#rc').value.trim();mem.set('rc',S.rc);load()};return}
   M.innerHTML=p==='case'?pCase(m[2]):p==='vendor'?pVendor(m[2]):p==='ledger'?pLedger(m[2]):({money:pMoney,tasks:pTasks,cases:pCases,docs:pDocs,vendors:pVendors,sop:pSop,rules:pRules,handover:pHand,admin:pAdmin}[p]||pHome)();
-  lazy();if(p==='handover')calendar();if(h!==last){scrollTo(0,0);last=h}
+  lazy();if(p==='handover')calendar();if(p==='money')lchart();if(h!==last){scrollTo(0,0);last=h}
 }
 addEventListener('hashchange',function(){close(true);render()});
 document.addEventListener('click',function(e){var b=e.target.closest('[data-do]');if(!b)return;e.preventDefault();var f=DO[b.dataset.do];if(f)f(b.dataset.id)});
