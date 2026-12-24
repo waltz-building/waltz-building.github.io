@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-94Y/2jG6oooqIPzKg0+ZGUaqseP2L7yfReWoWEWUjAA=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-WAjE9ZBhTwrTQDpVBMHzQC/BNorO5lrgVDtB9Pef06o=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -365,6 +365,8 @@ function call(action,o,quiet){
   if(quiet)return p;
   bar(1);return p.then(function(r){bar(-1);return r},function(e){bar(-1);throw e});
 }
+/* 改完資料，後台的暫存會作廢。停手 20 秒後請後台重新備好，下一個開網站的人就不用等 */
+var rwT;function rewarm(){if(DEMO)return;clearTimeout(rwT);rwT=setTimeout(function(){['pub',can('admin')?'adm':'mem'].forEach(function(w){call('warm',{who:w},true).catch(function(){})})},2e4)}
 /* 停在「輸入通行碼」或「登入」畫面時，先請後台把資料備好；等人輸入完，進去就快。一分鐘內不重複 */
 function warm(k,who){if(DEMO||Date.now()-(S['w'+k]||0)<6e4)return;S['w'+k]=Date.now();who.forEach(function(w){call('warm',{who:w},true).catch(function(){})})}
 function take(r){
@@ -377,7 +379,7 @@ function take(r){
 /** 送出寫入。成功後整頁更新。 */
 function send(action,o,msg,quiet){
   if(!quiet){document.body.classList.add('busy');toast('處理中…')}
-  return call(action,Object.assign({part:1},o||{})).then(take).then(function(r){done();render();toast(r.msg||msg||'已儲存');return r},function(e){done();throw e});
+  return call(action,Object.assign({part:1},o||{})).then(take).then(function(r){done();render();toast(r.msg||msg||'已儲存');rewarm();return r},function(e){done();throw e});
   function done(){document.body.classList.remove('busy')}
 }
 function act(action,o,msg){return send(action,o,msg).catch(function(e){toast(e.message)})}
