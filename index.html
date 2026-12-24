@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-Q/6z4tGPbZibMyxLP5R1JUhzWFmGcHAHkr2+irReHeM=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-/mIbqG95nnG6+//OcgRyOK3hNg3HwWNhXbUfZ3DggKQ=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -149,6 +149,10 @@ th,td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .bkm>h3{background:var(--c);font-size:13px;padding:6px 8px}.bkm>h3 span+span{text-align:right}
 .bkc{border-top:1px solid var(--line)}.bkc .nm{font-size:14px;font-weight:700;line-height:1.3}.bkc .nm .sub{display:block;margin:0;font-weight:400}
 .bkc .pv{text-align:right;font-size:13px;color:var(--mute)}
+.bkc[data-req] .a::placeholder{color:var(--bad);opacity:1}
+.bkm.auto .a{background:transparent;border-color:transparent;font-weight:700;padding-right:0}
+.bkc .ck{display:flex;justify-content:center;align-items:center;height:34px}.bkc .ck input{width:22px;height:22px;min-height:0;margin:0}
+#bk_auto:not(:empty){margin-top:2px}
 .bkc .a{min-width:0;width:100%;min-height:0;height:34px;padding:4px 6px;text-align:right;font-size:15px}
 .bkc .rc{position:relative;min-height:0;height:34px;padding:0;font-size:12px;text-align:center;justify-content:center}.bkc .rc input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
 @media(min-width:760px),print{.led{grid-template-columns:1fr 1fr;align-items:start}}
@@ -605,7 +609,7 @@ function repForm(r){form(r.id?'修改重複設定':'新增重複',[['title','要
   $('#f_freq',F).onchange=sync;sync()}
 
 /* ---------- 收支：逐筆記帳，月報表自動排出來 ---------- */
-var LGS=['管理費收入','其他收入','固定定額支出','固定非定額支出','非固定支出','銀行餘額'],LC={管理費收入:'var(--s7)',其他收入:'var(--s6)',固定定額支出:'var(--s5)',固定非定額支出:'var(--s3)',非固定支出:'var(--s1)',銀行餘額:'var(--s0)'};
+var AUTON='自動帶入，已確認',LGS=['管理費收入','其他收入','固定定額支出','固定非定額支出','非固定支出','銀行餘額'],LC={管理費收入:'var(--s7)',其他收入:'var(--s6)',固定定額支出:'var(--s5)',固定非定額支出:'var(--s3)',非固定支出:'var(--s1)',銀行餘額:'var(--s0)'};
 var LG={管理費收入:['管理費','超商手續費'],其他收入:['凱旋回饋金','機車位租金','活儲利息','定存利息'],固定定額支出:['保全服務費','電梯保養費','發電機保養費','機電消防設備保養費','弱電監控保養費用','垃圾清理費'],固定非定額支出:['管理室電話費','台電公共電費','零用金'],非固定支出:[],銀行餘額:['永豐銀行活儲','京城銀行活儲','台北富邦銀行活儲','永豐銀行定存','京城銀行定存','台北富邦銀行定存']};
 function num(n){return n===''||n==null?'—':Number(n).toLocaleString('en-US')}
 function lfull(l){return(+l.got||0)+(+l.due||0)}
@@ -648,7 +652,7 @@ function pMoney(){var M=lmonths(),E=can('edit'),B={};S.d.ledger.forEach(function
    '<div class="sh"><h2>每月收支</h2></div>'+(M.length?'<div class="lt"><h2 class="mr" style="--c:var(--s0)"><span>月份</span><span>收入</span><span>支出</span><span>結餘</span></h2>'+M.slice(0,12).map(row).join('')+(M.length>12?'<details><summary class="lr">更早的月份（'+(M.length-12)+'）</summary>'+M.slice(12).map(row).join('')+'</details>':'')+'</div><p class="small mute" style="margin-top:8px">點月份看當月的收支明細報表。</p>':'<p class="mute">還沒有資料。'+(E?'按「＋ 記帳」開始。':'')+'</p>')+'</div>'}
 /** 記帳：一次填很多列，一起上傳。項目和廠商可以選也可以自己打。 */
 function bookForm(ym){var n=0,VN=S.d.vendors.filter(function(v){return!v.stop}).map(function(v){return v.name});
-  open('記帳','<form id="bk" novalidate><label class="f">哪個月份的帳<input type="month" id="bk_ym" value="'+ym+'" required></label><div id="bk_rows"></div><div class="acts"><button type="button" class="btn" id="bk_add">＋ 加一列</button><button type="button" class="btn" id="bk_fix">帶入固定項目</button><button type="button" class="btn" id="bk_bank">帶入銀行帳戶</button></div><p class="hint">可以填很多列再一起上傳。項目和廠商可以用選的，也可以自己打；新的廠商會自動加到名單。帶入的項目只要填金額，留空的不會上傳。管理費不用在這裡記，到「收支」頁按「匯入入帳報表」就會自動算進來；住戶交現金的按「手動入帳」。手續費回補會自動帶上個月被扣的金額，實際補回的數字不一樣時，在管理費收入記一筆名稱有「手續費」的項目，就會改用您填的。</p><p class="err" hidden></p><div class="acts"><button class="btn go">一起上傳</button></div></form>');
+  open('記帳','<form id="bk" novalidate><label class="f">哪個月份的帳<input type="month" id="bk_ym" value="'+ym+'" required></label><div id="bk_auto"></div><div id="bk_rows"></div><div class="acts"><button type="button" class="btn" id="bk_add">＋ 加一列</button><button type="button" class="btn" id="bk_bank">帶入銀行帳戶</button></div><p class="hint">固定定額、固定非定額的項目每個月都要填，這個月沒有支出就填 0（上個月是 0 的可以不填）。定額的會先帶上個月的數字，有變再改。自動帶入的手續費回補不能改，存摺看到入帳後打勾，就會一起存。其他的按「＋ 加一列」，項目和廠商可以選也可以自己打。管理費不用在這裡記，到「收支」頁按「匯入入帳報表」就會自動算進來；住戶交現金的按「手動入帳」。</p><p class="err" hidden></p><div class="acts"><button class="btn go">一起上傳</button></div></form>');
   var box=$('#bk_rows');
   function add(p){p=p||{};var d=document.createElement('div'),k=++n;d.className='bkr panel';
     d.innerHTML='<div class="two"><label class="f">大項<select class="g">'+LGS.map(function(g){return'<option'+(g===(p.grp||'非固定支出')?' selected':'')+'>'+g+'</option>'}).join('')+'</select></label><label class="f">項目<input class="i" value="'+esc(p.item||'')+'"></label></div><div class="two"><label class="f">金額<input class="a" inputmode="numeric" value="'+esc(p.amount==null?'':p.amount)+'"></label><label class="f lv">廠商<input class="v" value="'+esc(p.vendor||'')+'"></label></div><div class="two li"><label class="f">已收累計<input class="got" inputmode="numeric" value="'+esc(p.got==null?'':p.got)+'"></label><label class="f">未收<input class="due" inputmode="numeric" value="'+esc(p.due==null?'':p.due)+'"></label></div><p class="hint li2">已收累計＋未收＝這個月收滿的金額，網站會自己算。</p><label class="f">備註<input class="n" value="'+esc(p.note||'')+'"></label><label class="f lp">收據照片<input type="file" class="p" accept="image/*" multiple></label><div><button type="button" class="link" data-x="1">拿掉這一列</button></div>';
@@ -657,23 +661,33 @@ function bookForm(ym){var n=0,VN=S.d.vendors.filter(function(v){return!v.stop}).
     I.addEventListener('change',function(){if(Vn.value||!/支出/.test(g.value))return;var l=S.d.ledger.filter(function(l){return l.grp===g.value&&l.item===I.value.trim()&&l.vendor}).sort(function(a,b){return a.ym<b.ym?1:-1})[0];if(l){Vn.value=l.vendor;vc()}});
     $('[data-x]',d).onclick=function(){d.remove()}}
   function all(){return[].slice.call(box.querySelectorAll('.bkr,.bkc'))}
+  var AUTO=$('#bk_auto'),LUMP=/^當月支出合計/;
   function src(g){var m=S.d.ledger.filter(function(l){return l.grp===g&&l.ym<$('#bk_ym').value}).map(function(l){return l.ym}).sort().pop();var has={};lof($('#bk_ym').value,g).forEach(function(l){has[l.item]=1});all().forEach(function(d){if($('.g',d).value===g)has[$('.i',d).value.trim()]=1});return{ym:m,L:(m?lof(m,g):[]).filter(function(l){return!has[l.item]})}}
   function blank(){var d=box.children;if(d.length===1&&d[0].className.indexOf('bkr')>=0&&!$('.i',d[0]).value&&!$('.a',d[0]).value)d[0].remove()}
   /** 矩陣：一列一個項目，旁邊是上個月的數字，只要填這個月的金額 */
-  function grid(g,L,keep,pm){if(!L.length)return;var m=box.querySelector('.bkm[data-g="'+g+'"]'),bank=g===LGS[5];
+  function grid(g,L,keep,pm,req){if(!L.length)return;var m=box.querySelector('.bkm[data-g="'+g+'"]'),bank=g===LGS[5];
     if(!m){m=document.createElement('div');m.className='bkm'+(bank?' bank':'');m.setAttribute('data-g',g);m.innerHTML='<h3 style="--c:'+LC[g]+'"><span>'+g+'</span><span>'+(pm?'上月':'')+'</span><span>這個月</span>'+(bank?'':'<span></span>')+'</h3>';box.appendChild(m)}
-    L.forEach(function(p){var d=document.createElement('div');d.className='bkc';
-      d.innerHTML='<input type="hidden" class="g" value="'+esc(g)+'"><input type="hidden" class="i" value="'+esc(p.item)+'"><input type="hidden" class="v" value="'+esc(p.vendor||'')+'"><span class="nm">'+esc(p.item)+(p.vendor?'<span class="sub">'+esc(p.vendor)+'</span>':'')+'</span><span class="pv num">'+(p.amount===''||p.amount==null?'':num(p.amount))+'</span><input class="a" inputmode="numeric" aria-label="'+esc(p.item)+' 這個月金額" value="'+(keep&&p.amount!==''&&p.amount!=null?p.amount:'')+'">'+(bank?'':'<label class="btn rc"><span>收據</span><input type="file" class="p" accept="image/*" multiple></label>');
+    L.forEach(function(p){var d=document.createElement('div'),must=req&&!(p.amount===0);d.className='bkc';if(must)d.setAttribute('data-req','1');
+      d.innerHTML='<input type="hidden" class="g" value="'+esc(g)+'"><input type="hidden" class="i" value="'+esc(p.item)+'"><input type="hidden" class="v" value="'+esc(p.vendor||'')+'"><span class="nm">'+esc(p.item)+(p.vendor?'<span class="sub">'+esc(p.vendor)+'</span>':'')+'</span><span class="pv num">'+(p.amount===''||p.amount==null?'':num(p.amount))+'</span><input class="a" inputmode="numeric" aria-label="'+esc(p.item)+' 這個月金額"'+(req?' placeholder="'+(must?'必填':'可不填')+'"':'')+' value="'+(keep&&p.amount!==''&&p.amount!=null?p.amount:'')+'">'+(bank?'':'<label class="btn rc"><span>收據</span><input type="file" class="p" accept="image/*" multiple></label>');
       m.appendChild(d);var f=$('.p',d);if(f)f.onchange=function(){$('span',f.parentNode).textContent=f.files.length?'收據 '+Math.min(f.files.length,3):'收據'}})}
   $('#bk_add').onclick=function(){add()};
-  $('#bk_fix').onclick=function(){var a=src(LGS[2]),b=src(LGS[3]);if(!a.L.length&&!b.L.length)return toast('沒有可以帶的固定項目（之前沒記過，或這個月已經都有了）');blank();grid(LGS[2],a.L,1,a.ym);grid(LGS[3],b.L,0,b.ym)};
+  /** 一打開、或換月份時：列出這個月還沒記的固定項目（必填），和自動帶入、只要確認的項目 */
+  function fixed(){var ymv=$('#bk_ym').value;[LGS[2],LGS[3]].forEach(function(g){var m=box.querySelector('.bkm[data-g="'+g+'"]');if(m)m.remove()});AUTO.innerHTML='';if(!ymv)return;
+    var lump=S.d.ledger.some(function(l){return l.ym===ymv&&/支出/.test(l.grp)&&LUMP.test(l.item)});
+    [LGS[2],LGS[3]].forEach(function(g,i){var a=src(g),L=a.L;if(!a.ym){var has={};lof(ymv,g).forEach(function(l){has[l.item]=1});L=LG[g].filter(function(x){return!has[x]}).map(function(x){return{item:x}})}grid(g,L,i===0,a.ym,!lump)});
+    [LGS[3],LGS[2]].forEach(function(g){var m=box.querySelector('.bkm[data-g="'+g+'"]');if(m)box.insertBefore(m,box.firstChild)});
+    var b=fback(ymv),done=lof(ymv,LGS[0]).some(function(l){return/手續費/.test(l.item)});
+    if(fee().now.length&&b.amount&&!done)AUTO.innerHTML='<div class="bkm auto"><h3 style="--c:'+LC[LGS[0]]+'"><span>自動帶入（不能改）</span><span></span><span>金額</span><span>確認</span></h3><div class="bkc"><span class="nm">'+(+b.pm.slice(5))+'月手續費回補<span class="sub">'+rocym(b.pm)+'被扣的代收手續費，由保全公司回補</span></span><span class="pv"></span><input class="a" value="'+num(b.amount)+'" readonly tabindex="-1" aria-label="手續費回補金額，自動帶入"><label class="ck"><input type="checkbox" id="bk_fb" aria-label="確認已入帳"></label></div></div>'}
+  $('#bk_ym').onchange=fixed;
   $('#bk_bank').onclick=function(){var a=src(LGS[5]),had=lof($('#bk_ym').value,LGS[5]).length;if(!a.L.length&&had)return toast('這個月的銀行餘額已經記過了');if(!a.L.length&&box.querySelector('.bkm.bank'))return;blank();grid(LGS[5],a.L.length?a.L:LG[LGS[5]].map(function(x){return{item:x}}),0,a.ym)};
-  add();
+  fixed();if(!box.children.length&&!AUTO.innerHTML)add();
   $('#bk').onsubmit=function(e){e.preventDefault();var err=$('.err',dlg),ymv=$('#bk_ym').value,R=all().map(function(d){var q=function(c){var e=$('.'+c,d);return e?e.value.trim():''},f=$('.p',d);return{grp:$('.g',d).value,item:q('i'),amount:q('a'),vendor:q('v'),got:q('got'),due:q('due'),note:q('n'),files:f?[].slice.call(f.files,0,3):[],m:d.className==='bkc'}}).filter(function(r){return r.m?r.amount!=='':r.item||r.amount});
-    var bad=!ymv?'請選月份':!R.length?'至少填一列':R.some(function(r){return!r.item||r.amount===''})?'有一列少了項目或金額':'';
+    var miss=[].slice.call(box.querySelectorAll('.bkc[data-req]')).filter(function(d){return $('.a',d).value.trim()===''}).map(function(d){return $('.i',d).value}),fb=$('#bk_fb');
+    if(fb&&fb.checked)R.push({grp:LGS[0],item:'手續費回補',amount:'0',vendor:'',got:'',due:'',note:'',files:[],auto:'feeback'});
+    var bad=!ymv?'請選月份':miss.length?'固定項目每個月都要填，還沒填：'+miss.join('、')+'。這個月沒有支出請填 0。':!R.length?'至少填一列':R.some(function(r){return!r.item||r.amount===''})?'有一列少了項目或金額':'';
     if(bad){err.textContent=bad;err.hidden=false;return}
     var b=$('.btn.go',dlg);b.disabled=true;b.textContent='上傳中…';err.hidden=true;
-    Promise.all(R.map(function(r){return Promise.all(r.files.map(function(f){return shrink(f).then(function(x){return toB64(x.blob)})})).then(function(p){var out=/支出/.test(r.grp),inc=r.grp==='管理費收入';return{grp:r.grp,item:r.item,amount:r.amount,vendor:out?r.vendor:'',got:inc?r.got:'',due:inc?r.due:'',note:r.note,photos:r.grp==='銀行餘額'?[]:p}})})).then(function(rows){return send('ledgerAdd',{ym:ymv,rows:rows})}).then(function(){close(true);go('#ledger-'+ymv);render()}).catch(function(x){b.disabled=false;b.textContent='一起上傳';err.textContent=x.message;err.hidden=false})}}
+    Promise.all(R.map(function(r){return Promise.all(r.files.map(function(f){return shrink(f).then(function(x){return toB64(x.blob)})})).then(function(p){var out=/支出/.test(r.grp),inc=r.grp==='管理費收入';return{grp:r.grp,item:r.item,amount:r.amount,vendor:out?r.vendor:'',got:inc?r.got:'',due:inc?r.due:'',note:r.note,auto:r.auto||'',photos:r.grp==='銀行餘額'?[]:p}})})).then(function(rows){return send('ledgerAdd',{ym:ymv,rows:rows})}).then(function(){close(true);go('#ledger-'+ymv);render()}).catch(function(x){b.disabled=false;b.textContent='一起上傳';err.textContent=x.message;err.hidden=false})}}
 
 /* ---------- 流程 ---------- */
 function pSop(){var T=S.d.settings.tiers,p=0;return'<div class="wrap"><div class="head"><h1>東西壞了怎麼處理</h1></div><p style="max-width:40em;margin-bottom:22px">每件維修都走同樣七步。前一步的資料沒齊，系統不會讓它往下走；真的有特殊情況，可以寫原因繼續，但會留下紀錄。</p><section><ol class="steps">'+S.d.stages.map(function(s,i){return'<li style="--c:var(--s'+(i+1)+')"><span class="stg">'+(i+1)+'</span><div><h3>'+s+'</h3><p>'+STEPDO[i][0]+'</p><p class="small mute">'+STEPDO[i][1]+'</p></div></li>'}).join('')+'</ol></section>'+
@@ -833,7 +847,7 @@ var DO={
  newrep:function(){repForm({freq:'每月',day:1,month:1,weekday:'1',cal:'G'})},
  rep:function(id){var r=by('repeats',id),m=/^(L:)?(?:(\d+)-)?(\d+)$/.exec(r.param)||[];repForm(Object.assign({},r,{cal:m[1]?'L':'G',month:r.freq==='每年'?m[2]:1,day:r.freq==='每週'?1:m[3]||1,weekday:r.freq==='每週'?m[3]:'1'}))},
  le:function(id){var l=by('ledger',id);if(!l)return;var f=filesOf('ledger',id),V=by('vendors',l.vendorId);
-  open(l.item,dl([['大項',l.grp],['月份',rocym(l.ym)],['金額',money(l.amount)],['已收',l.got===''?'':money(l.got)],['未收',l.due===''?'':money(l.due)],['廠商',V?'<a href="#vendor-'+V.id+'">'+esc(V.name)+'</a>':'',1],['日期',roc(l.date)],['備註',l.note],['登記',l.by?l.by+' '+roc(l.at):'']])+(f.length?pics(f):l.grp==='銀行餘額'?'':'<p class="mute" style="margin-top:10px">沒有收據照片。</p>')+(can('edit')?'<p class="links">'+lk('ledit','修改',id)+lk('up','加收據照片','ledger/'+id+'/receipt')+(can('admin')?lk('del','刪除','ledger/'+id):'')+'</p>':''));lazy()},
+  open(l.item,dl([['大項',l.grp],['月份',rocym(l.ym)],['金額',money(l.amount)],['已收',l.got===''?'':money(l.got)],['未收',l.due===''?'':money(l.due)],['廠商',V?'<a href="#vendor-'+V.id+'">'+esc(V.name)+'</a>':'',1],['日期',roc(l.date)],['備註',l.note],['登記',l.by?l.by+' '+roc(l.at):'']])+(f.length?pics(f):l.grp==='銀行餘額'?'':'<p class="mute" style="margin-top:10px">沒有收據照片。</p>')+(can('edit')?'<p class="links">'+(l.note===AUTON?'':lk('ledit','修改',id))+lk('up','加收據照片','ledger/'+id+'/receipt')+(can('admin')?lk('del','刪除','ledger/'+id):'')+'</p>':''));lazy()},
  ledit:function(id){var l=by('ledger',id);form('修改',[['',[['grp','大項','sel',{opts:LGS}],['item','項目','text',{req:1,list:litems(l.grp)}]],'two'],['',[['amount','金額','num',{req:1}],['vendor','廠商','text',{list:S.d.vendors.map(function(v){return v.name}),hint:'只有支出會記廠商。打新的名字會自動加到名單。'}]],'two'],['',[['got','已收累計','num'],['due','未收','num']],'two'],['date','日期','date'],['note','備註','area']],l,function(o){return send('save',{table:'ledger',id:id,rev:l.rev,data:o})})},
  fe:function(id){var a=id.split('|'),now=a[0]==='now',s=(now?fee().now:fee().months).filter(function(x){return x.period===a[1]&&(now||x.m===a[0])})[0];if(!s)return;
   var un=s.nu?s.nu+' 戶（應繳 '+s.units+' 戶）':'沒有（應繳 '+s.units+' 戶）',E=can('edit');

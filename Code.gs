@@ -846,6 +846,8 @@ function save_(q, me) {
   if (q.id && q.rev && Number(q.rev) !== Number(o.rev)) {
     throw new Error('剛剛有人改過這筆資料，請重新整理後再改一次，避免蓋掉對方的內容');
   }
+  if (t === 'ledger' && q.id && o.note === AUTO_NOTE) throw new Error('這一筆是自動帶入的，不能改。要重來，請主委刪除後到「記帳」重新確認');
+  if (t === 'ledger' && !q.id && d.note === AUTO_NOTE) d.note = '';
   if (t === 'cases' && q.id && o.approvedAt) {
     ['chosen', 'reason'].forEach(function (k) {
       if (k in d && d[k] !== o[k]) throw new Error('已經核定，要改選廠商請先退回詢價');
@@ -1312,6 +1314,13 @@ function setRule_(o) {
 /* ================= 收支（逐筆記帳，月報表由這些資料自動排出來） ================= */
 
 var LEDGER_GROUPS = ['管理費收入', '其他收入', '固定定額支出', '固定非定額支出', '非固定支出', '銀行餘額'];
+var AUTO_NOTE = '自動帶入，已確認';
+/** 手續費回補：上個月被扣的代收手續費合計。金額由這裡算，前端送什麼數字都不採用。 */
+function feeBack_(ym) {
+  var a = ym.split('-'), d = new Date(Date.UTC(+a[0], +a[1] - 2, 1)), pm = d.toISOString().slice(0, 7), amt = 0;
+  feeStatCached_().months.forEach(function (s) { if (s.m === pm) amt += Number(s.fee) || 0; });
+  return { pm: pm, item: (+pm.slice(5)) + '月手續費回補', amount: amt };
+}
 function ledgerCheck_(o) {
   if (!/^\d{4}-\d{2}$/.test(o.ym)) throw new Error('請選月份');
   if (LEDGER_GROUPS.indexOf(o.grp) < 0) throw new Error('請選大項');
@@ -1337,6 +1346,13 @@ function ledgerAdd_(q, me) {
       var c = TABLES.ledger.cols.filter(function (x) { return x[0] === k; })[0];
       o[k] = clean_(r[k], c[2], c[1]);
     });
+    if (r.auto === 'feeback') {
+      if (!/^\d{4}-\d{2}$/.test(ym)) throw new Error('請選月份');
+      var b = feeBack_(ym);
+      if (!b.amount) throw new Error('上個月沒有被扣手續費，沒有可以回補的金額');
+      if (live_('ledger').some(function (l) { return l.ym === ym && l.grp === '管理費收入' && /手續費/.test(l.item); })) throw new Error('這個月的手續費回補已經記過了');
+      o.grp = '管理費收入'; o.item = b.item; o.amount = b.amount; o.got = ''; o.due = ''; o.vendor = ''; o.note = AUTO_NOTE;
+    }
     ledgerCheck_(o);
     o._photos = (r.photos || []).slice(0, 3);
     if (o._photos.some(function (p) { return String(p).length > MAX_IMAGE_MB * 1398102; })) throw new Error('「' + o.item + '」的照片太大，沒有壓縮成功');
