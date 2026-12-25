@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-WAjE9ZBhTwrTQDpVBMHzQC/BNorO5lrgVDtB9Pef06o=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-VcpCWwvG0MwK+pxpt+2UFM7ywBh+mGF5e7sa7zcG3Rg=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -494,7 +494,6 @@ function missing(){ // 每月三份文件，次月 15 日後還沒有就算漏
   var out=[],t=today().split('-').map(Number);
   for(var i=1;i<=12;i++){var x=new Date(Date.UTC(t[0],t[1]-1-i,1)).toISOString().slice(0,7);if(x<min||(i===1&&t[2]<15))continue;DOCT.forEach(function(k){if(!have[k+x])out.push({type:k,ym:x})})}
   return out}
-function expiring(n){return S.d.contracts.filter(function(k){return k.end&&days(k.end)<=n&&days(k.end)>-60}).sort(function(a,b){return a.end<b.end?-1:1})}
 function words(s){return String(s||'').replace(/[\s、，。・（）()]/g,'')}
 /** 同類別裡，設備相同、或位置與標題有重疊的舊案件 */
 function related(c){return S.d.cases.filter(function(x){if(x.id===c.id||x.stage!=='結案')return false;
@@ -612,13 +611,13 @@ function docView(id){var x=by('docs',id);if(!x)return;var f=filesOf('docs',id),m
 
 /* ---------- 廠商與合約 ---------- */
 function vstat(v){var L=S.d.cases.filter(function(c){return c.vendorId===v.id&&c.stage==='結案'}),s=0,G=S.d.ledger.filter(function(l){return l.vendorId===v.id});L.forEach(function(c){s+=c.actual===''?0:c.actual});return{n:L.length,s:s,all:S.d.cases.filter(function(c){return c.vendorId===v.id}),led:G}}
-function kRow(k){var n=k.end?days(k.end):null,soon=false;
-  return'<button type="button" class="row" data-do="k" data-id="'+k.id+'"><span class="rt"><b>'+esc(vname(k.vendorId)||k.name)+'</b><span class="side'+(soon?' bad':'')+'">'+(n===null?(can('edit')?'到期日待補':''):n<0?'已過期':soon?'剩 '+n+' 天':roc(k.end)+' 到期')+'</span></span><span class="sub">'+[vname(k.vendorId)?k.name:'',k.amount!==''?(k.per||'')+' '+money(k.amount):''].filter(Boolean).map(esc).join('・')+(can('read')&&!k.vis?' '+tag('不公開'):'')+'</span></button>'}
+function kRow(k){
+  return'<button type="button" class="row" data-do="k" data-id="'+k.id+'"><span class="rt"><b>'+esc(vname(k.vendorId)||k.name)+'</b></span><span class="sub">'+[vname(k.vendorId)?k.name:'',k.amount!==''?(k.per||'')+' '+money(k.amount):''].filter(Boolean).map(esc).join('・')+(can('read')&&!k.vis?' '+tag('不公開'):'')+'</span></button>'}
 /** 合約＝目前有簽約的廠商；廠商＝沒有簽約、但有合作紀錄的廠商 */
-function pVendors(){var cur={},E=can('edit');S.d.contracts.forEach(function(k){if(k.vendorId&&(!k.end||days(k.end)>=0))cur[k.vendorId]=1});
-  var K=S.d.contracts.filter(function(k){return!k.end||days(k.end)>=0}).sort(function(a,b){return(a.end||'9')<(b.end||'9')?-1:1}),old=S.d.contracts.filter(function(k){return k.end&&days(k.end)<0}),
+function pVendors(){var cur={},E=can('edit');S.d.contracts.forEach(function(k){if(k.vendorId)cur[k.vendorId]=1});
+  var K=S.d.contracts,
    V=S.d.vendors.filter(function(v){return!cur[v.id]}).map(function(v){var s=vstat(v);return{v:v,n:s.all.length+s.led.length}}).sort(function(a,b){return b.n-a.n});
-  return'<div class="wrap"><div class="head"><h1>廠商與合約</h1></div>'+sec('合約',rows(K.map(kRow).join(''),'目前沒有合約。')+'<p class="small mute" style="margin-top:8px">目前有簽約的廠商。</p>'+(old.length?'<details style="margin-top:10px"><summary>已到期的合約（'+old.length+'）</summary>'+rows(old.map(kRow).join(''))+'</details>':''),E?lk('newk','新增'):'').replace('<section>','<section style="margin-top:6px">')+
+  return'<div class="wrap"><div class="head"><h1>廠商與合約</h1></div>'+sec('合約',rows(K.map(kRow).join(''),'目前沒有合約。')+'<p class="small mute" style="margin-top:8px">目前有簽約的廠商。'+(E?'合約結束時，請主委把它刪掉，廠商就會回到下面的清單。':'')+'</p>',E?lk('newk','新增'):'').replace('<section>','<section style="margin-top:6px">')+
     sec('廠商',rows(V.map(function(x){return'<a class="row" href="#vendor-'+x.v.id+'"><span class="rt"><b>'+esc(x.v.name)+'</b><span class="side">'+(x.n?x.n+' 筆紀錄':'')+'</span></span><span class="sub">'+esc(x.v.trade||'')+(x.v.stop?' '+tag('不再合作','red'):'')+'</span></a>'}).join(''),'還沒有。')+'<p class="small mute" style="margin-top:8px">沒有簽約、但合作過的廠商。</p>',E?lk('newv','新增'):'')+'</div>'}
 function pVendor(id){var v=by('vendors',id);if(!v)return pVendors();var s=vstat(v),K=S.d.contracts.filter(function(k){return k.vendorId===id}),Q=can('read')?S.d.quotes.filter(function(q){return q.vendorId===id}):[],win=Q.filter(function(q){return S.d.cases.some(function(c){return c.chosen===q.id})}).length;
   return'<div class="wrap"><p class="crumb">'+esc(v.trade||'廠商')+'</p><h1>'+esc(v.name)+'</h1><section style="margin-top:18px">'+dl([['結案',s.n+' 件'+(s.s?'，實付合計 '+money(s.s):'')],['報價',Q.length?Q.length+' 次，選上 '+win+' 次':''],['內部評語',v.note],['狀態',v.stop?'不再合作':'']])+
@@ -770,7 +769,7 @@ function pSop(){var T=S.d.settings.tiers,p=0;return'<div class="wrap"><div class
 /* ---------- 交接 ---------- */
 function report(){var d=S.d,o=d.cases.filter(isOpen),L=[d.settings.siteName+' 交接報告（'+roc(today())+'）','','一、未結案維修 '+o.length+' 件'];
   o.forEach(function(c){var g=c.gate.filter(function(x){return!x.ok});L.push('・'+c.no+' '+c.title+'：'+(c.hold||c.stage)+(c.vendorId?'，'+vname(c.vendorId):'')+(g.length&&!c.hold&&c.stage!=='核定'?'，還缺：'+g.map(function(x){return x.t}).join('、'):''))});
-  var K=d.contracts.slice().sort(function(a,b){return(a.end||'0')<(b.end||'0')?-1:1});L.push('','二、合約 '+K.length+' 份');K.forEach(function(k){L.push('・'+k.name+(k.vendorId?'（'+vname(k.vendorId)+'）':'')+'：'+(k.end?'到期日 '+roc(k.end)+(days(k.end)<=183?'，半年內到期':''):'到期日待補'))});
+  var K=d.contracts;L.push('','二、合約 '+K.length+' 份');K.forEach(function(k){L.push('・'+k.name+(k.vendorId?'（'+vname(k.vendorId)+'）':'')+(k.amount!==''&&k.amount!=null?'：'+(k.per?k.per+' ':'')+money(k.amount):''))});
   var W=d.cases.filter(warranty);L.push('','三、保固中 '+W.length+' 件');W.forEach(function(c){L.push('・'+c.title+'（'+vname(c.vendorId)+'）到 '+roc(c.warrantyEnd))});
   var m=missing();L.push('','四、漏掉的文件 '+m.length+' 份');m.forEach(function(x){L.push('・'+rocym(x.ym)+' '+x.type)});
   var y=addYear(today(),-1),Y=d.cases.filter(function(c){return c.stage==='結案'&&c.doneDate>=y}),s=Y.reduce(function(a,c){return a+(c.actual===''?0:c.actual)},0);L.push('','五、近一年結案 '+Y.length+' 件，實付合計 '+money(s));
@@ -857,7 +856,7 @@ function quoteForm(c,q){var web=q.kind==='網路',V=S.d.vendors.filter(function(
     return p.then(function(vid){return send('save',{table:'quotes',id:q.id,rev:q.rev,data:Object.assign(o,{caseId:c.id,kind:q.kind,vendorId:web?'':vid})})}).then(function(r){return upload(fl,'quotes',r.id,'quote')})})}
 function docForm(x){form(x.id?'修改文件':'上傳文件',[['',[['type','種類','sel',{opts:DOCT.concat(DOCO)}],['ym','哪個月份','month',{hint:'每月固定的文件才需要。'}]],'two'],['title','標題','text',{hint:'留白會用種類當標題。'}],['date','日期','date'],['summary','重點','area',{hint:'住戶不開檔案也能知道內容。'}],['decisions','決議事項','area',{hint:'會議記錄用。會後的分工清單貼在最後，前面加一行【會後分工】，存檔後按「分工轉成待辦」就能一次建立。'}],['link','雲端連結','text',{ph:'https://，已經放在別處時才填'}]].concat(x.id?[]:[['files','檔案','file',{many:1,hint:'PDF、Word、Excel 或照片，每個 10 MB 以內。'}]],[['vis','住戶看得到','check',{hint:'公開前請確認沒有住戶姓名、電話或欠繳名單。'}]]),x,function(o){var f=o.files;delete o.files;o.title=o.title||o.type;return send('save',{table:'docs',id:x.id,rev:x.rev,data:o}).then(function(r){return upload(f,'docs',r.id,'doc')})})}
 function vendorForm(v){form(v.id?'修改廠商':'新增廠商',[['',[['name','名稱','text',{req:1}],['trade','類別','sel',{opts:Object.keys(TRADES)}]],'two'],['note','內部評語','area',{hint:'準不準時、報價有沒有漏項、收尾乾不乾淨。只有委員會看得到。'}],['stop','不再合作','check']],v,function(o){return send('save',{table:'vendors',id:v.id,rev:v.rev,data:o})})}
-function kForm(k){form(k.id?'修改合約':'新增合約',[['name','合約名稱','text',{req:1}],['',[['vendorId','廠商','sel',{opts:[['','請選擇']].concat(S.d.vendors.map(function(v){return[v.id,v.name]}))}],['trade','類別','sel',{opts:Object.keys(TRADES)}]],'two'],['',[['start','開始日','date'],['end','到期日','date']],'two'],['',[['amount','金額','num'],['per','計價方式','text',{ph:'每月、每次、每年'}]],'two'],['scope','服務內容','area'],['note','內部備註','area'],['vis','住戶看得到','check',{hint:'只公開名稱、期間、金額和服務內容，合約檔案不會公開。'}]],k,function(o){return send('save',{table:'contracts',id:k.id,rev:k.rev,data:o})})}
+function kForm(k){form(k.id?'修改合約':'新增合約',[['name','合約名稱','text',{req:1}],['',[['vendorId','廠商','sel',{opts:[['','請選擇']].concat(S.d.vendors.map(function(v){return[v.id,v.name]}))}],['trade','類別','sel',{opts:Object.keys(TRADES)}]],'two'],['start','開始日','date'],['',[['amount','金額','num'],['per','計價方式','text',{ph:'每月、每次、每年'}]],'two'],['scope','服務內容','area'],['note','內部備註','area'],['vis','住戶看得到','check',{hint:'只公開名稱、開始日、金額和服務內容，合約檔案不會公開。'}]],k,function(o){return send('save',{table:'contracts',id:k.id,rev:k.rev,data:o})})}
 function memberForm(m){var P=m.pending,F=[['',[['name','姓名','text',{req:1}],['title','職稱','text',{ph:'財務委員、總幹事'}]],'two']];
   if(m.id)F.push(['e','<p class="mute">Google 帳號：'+esc(m.email)+'</p>','html']);
   else F.push(['email','對方的 Google 帳號','text',{req:1,ph:'someone@gmail.com',hint:'對方用這個帳號登入就能直接使用。不知道帳號的話，請對方自己到網站按「登入」送出申請，你再核准。'}]);
@@ -898,7 +897,7 @@ var DO={
    (f.length||q.link?'<div class="acts">'+f.map(function(y){return btn('view',esc(y.name),y.id)}).join('')+(q.link?'<a class="btn" target="_blank" rel="noopener" href="'+esc(q.link)+'">開啟網頁</a>':'')+'</div>':'')+
    (E?'<div class="acts">'+btn('editquote','修改',id,'go')+(q.kind==='廠商'?btn('upquote','附報價單',id):'')+(can('admin')?btn('del','刪除','quotes/'+id,'warn'):'')+'</div>':''))},
  k:function(id){var k=by('contracts',id),R=can('read'),f=R?filesOf('contracts',id):[];
-  open(k.name,dl([['廠商',vname(k.vendorId)?'<a href="#vendor-'+esc(k.vendorId)+'">'+esc(vname(k.vendorId))+'</a>':'',1],['期間',k.start||k.end?(roc(k.start)||'？')+' 到 '+(roc(k.end)||'？'):''],['金額',k.amount!==''?(k.per?k.per+' ':'')+money(k.amount):''],['內容',k.scope],['備註',R?k.note:''],['公開',R&&!k.vis?'不公開':'']])+
+  open(k.name,dl([['廠商',vname(k.vendorId)?'<a href="#vendor-'+esc(k.vendorId)+'">'+esc(vname(k.vendorId))+'</a>':'',1],['開始日',roc(k.start)],['金額',k.amount!==''?(k.per?k.per+' ':'')+money(k.amount):''],['內容',k.scope],['備註',R?k.note:''],['公開',R&&!k.vis?'不公開':'']])+
    (f.length?'<div class="acts">'+f.map(function(y){return btn('view',esc(y.name),y.id)}).join('')+'</div>':'')+
    (can('edit')?'<p class="links" style="margin-top:14px">'+lk('editk','修改',id)+lk('up','附合約檔','contracts/'+id+'/contract')+(can('admin')?lk('del','刪除','contracts/'+id):'')+'</p>':''))},
  jump:function(id){var c=by('cases',id),n=si(c),A=can('approve'),L=S.d.stages.filter(function(s,i){return i>n&&(A||c.approvedAt||i<4)});
