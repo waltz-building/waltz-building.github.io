@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-BXVIRUwa3+eIhK5kdVQKboP46YdsaOkpWn+gYuhFmTU=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-jpU5Wsb51MTh5iCVrI9R4AEwPvoo85ORnHDaAIDd3Ec=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -185,9 +185,9 @@ dialog::backdrop{background:#3b3a3899}
 .dh button{border:1.5px solid var(--ink);border-radius:4px;background:var(--slip);min-height:36px;padding:4px 12px;font-weight:700;font-size:14px;white-space:nowrap}
 .db{padding:14px 16px 20px}.db form{display:grid;gap:14px}
 .dt{font-size:21px;line-height:1.35}
-.db label.f{display:grid;gap:5px;font-weight:700;font-size:15px}.db label.f small,.hint{font-weight:400;color:var(--mute);font-size:14px;line-height:1.5}
+.db label.f{display:grid;gap:5px;align-content:start;font-weight:700;font-size:15px}.db label.f small,.hint{font-weight:400;color:var(--mute);font-size:14px;line-height:1.5}
 .db label.c{display:flex;gap:10px;align-items:flex-start}
-.two{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
+.two{display:grid;gap:14px;align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
 .err{background:#ecd9d4;color:var(--chop);border-radius:4px;padding:10px 12px;font-weight:700}
 .panel{background:var(--slip);border:1px solid var(--line);border-radius:4px;padding:12px 14px}
 .copy{white-space:pre-wrap;background:var(--slip);border:1px solid var(--line);border-radius:4px;padding:12px;font-size:15px;overflow-wrap:anywhere}
@@ -1116,10 +1116,21 @@ function quoteForm(c,q){var web=q.kind==='網路',V=S.d.vendors.filter(function(
     var fl=o.files,nv=o.nv,v=V.filter(function(x){return x.name===o.vendor})[0],p=Promise.resolve(v?v.id:(q.vendorId||''));delete o.files;delete o.nv;
     if(!web&&!v&&nv)p=send('save',{table:'vendors',data:{name:o.vendor,trade:c.trade}}).then(function(r){return r.id});
     return p.then(function(vid){return send('save',{table:'quotes',id:q.id,rev:q.rev,data:Object.assign(o,{caseId:c.id,kind:q.kind,vendorId:web?'':vid})})}).then(function(r){return upload(fl,'quotes',r.id,'quote')})})}
-function docForm(x){var T=['會議記錄'].concat(DOCO);if(x.type==='區權會紀錄'&&!x.id)x.title=x.title||((x.ym||today()).slice(0,4)-1911)+' 年區分所有權人會議紀錄';if(x.type&&T.indexOf(x.type)<0)T.push(x.type);
-  form(x.id?'修改文件':'新增文件',[['',[['type','種類','sel',{opts:T}],['ym','哪個月份','month',{hint:'每月的會議記錄才需要。'}]],'two'],['title','標題','text',{hint:'留白會用種類當標題。'}],['date','日期','date'],['summary','重點','area',{hint:'一兩句話，放在文件最前面。可不填。'}]].concat(x.decisions&&!(x.id&&items(x.id).length)?[['decisions','決議事項（舊格式）','area']]:[],x.link?[['link','雲端連結','text']]:[],[['vis','住戶看得到','check',{hint:'公開前請確認內容適合給住戶看。'}]]),x,function(o){o.title=o.title||o.type;
+/** 留白時的標題：區權會紀錄用「115 年區分所有權人會議紀錄」，其他用種類 */
+function dtdef(type,ref){return type==='區權會紀錄'?(String(ref||today()).slice(0,4)-1911)+' 年區分所有權人會議紀錄':type}
+function docForm(x){var T=['會議記錄'].concat(DOCO),slot=x.ym||'';if(x.type&&T.indexOf(x.type)<0)T.push(x.type);
+  form(x.id?'修改文件':'新增文件',[['type','種類','sel',{opts:T}],['ym','哪個月的例會','month'],['title','標題','text'],['date','日期','date'],['summary','重點','area',{hint:'一兩句話，放在文件最前面。可不填。'}]].concat(x.decisions&&!(x.id&&items(x.id).length)?[['decisions','決議事項（舊格式）','area']]:[],x.link?[['link','雲端連結','text']]:[],[['vis','住戶看得到','check',{hint:'公開前請確認內容適合給住戶看。'}],['h','<p class="hint" id="dnote" style="margin:0"></p>','html']]),x,function(o){
+    var meet=o.type==='會議記錄';o.ym=meet?o.ym:o.type==='區權會紀錄'?(slot||String(o.date||today()).slice(0,4)+'-12').slice(0,4)+'-12':'';
+    if(meet&&!o.ym)throw new Error('請選「哪個月的例會」');
+    o.title=o.title||dtdef(o.type,o.ym||o.date);
     return send('save',{table:'docs',id:x.id,rev:x.rev,data:o}).then(function(r){if(x.id)return;var id=r.id;if(!id)return;
-      return(SECS[o.type]?send('itemsAdd',{docId:id,rows:MEET.map(function(k){return{sec:'會議資訊',title:k,text:k==='時間'&&o.date?roc(o.date):''}})},'已建立，請一條一條填',1):Promise.resolve()).then(function(){go('#doc-'+id)})})})}
+      return(SECS[o.type]?send('itemsAdd',{docId:id,rows:MEET.map(function(k){return{sec:'會議資訊',title:k,text:k==='時間'&&o.date?roc(o.date):''}})},'已建立，請一條一條填',1):Promise.resolve()).then(function(){go('#doc-'+id)})})},x.id?'儲存':'建立');
+  // 月份只有每月的會議記錄才要填；標題留白時會用什麼，直接顯示在欄位裡
+  var ty=$('#f_type',dlg),ym=$('#f_ym',dlg),ti=$('#f_title',dlg),da=$('#f_date',dlg),note=$('#dnote',dlg);
+  function sync(){var t=ty.value,meet=t==='會議記錄';ym.closest('label').hidden=!meet;
+    ti.placeholder='留白會用「'+dtdef(t,t==='區權會紀錄'?(slot||da.value):'')+'」';
+    note.textContent=x.id?'':UPT.indexOf(t)>=0?'建立之後，可以逐條輸入內容，也可以上傳簽名後的正本。':'建立之後，再一條一條把內容加進去。'}
+  ty.onchange=da.onchange=sync;sync()}
 /** 新增或修改一條內容 */
 function itemForm(x,it){var secs=SECS[x.type],E=!!it,v=it||{sec:(S.lsec&&S.lsec[x.id])||(secs?secs[1]:'')};
   var F=[secs?['sec','放在哪一段','sel',{opts:secs.concat(v.sec&&secs.indexOf(v.sec)<0?[v.sec]:[])}]:['sec','段落名稱','text',{hint:'可不填。同一個名稱的會排在一起。'}],
