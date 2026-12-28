@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-F9FAxPpjLO6Qecbq05AvQw9ZEwNgjdvKgEjF+qa9sDc=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-umMJYFohz0TUPIJ5jwX1ATloIs0PMub/SlTue6bbIzY=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -760,14 +760,14 @@ function art(g,i){return!g.meet&&/^第[一二三四五六七八九十百]+條(�
 var UPT=['區權會紀錄','規約辦法'];
 /** 某一年的區權會紀錄（每年年底開一次） */
 function agm(y){return S.d.docs.filter(function(d){return d.type==='區權會紀錄'&&String(d.ym||d.date||'').slice(0,4)===String(y)})[0]}
-/** 最早有紀錄的月份：工作報告從那個月開始排 */
-function wmin(){var m=today().slice(0,7);S.d.tasks.forEach(function(t){var x=String(t.at||'').slice(0,7);if(x&&x<m)m=x});S.d.cases.forEach(function(c){var x=String(c.reportDate||'').slice(0,7);if(x&&x<m)m=x});
-  S.d.docs.forEach(function(d){if(d.type==='工作報告'&&d.ym&&d.ym<m)m=d.ym});return m}
-function wmonths(){var t=today().split('-').map(Number),lo=wmin(),out=[];for(var i=0;i<60;i++){var x=new Date(Date.UTC(t[0],t[1]-1-i,1)).toISOString().slice(0,7);if(x<lo)break;out.push(x)}return out}
+/** 文件頁列出哪些月份：從最早有文件或有記帳的那個月，到這個月 */
+function dmonths(){var t=today().split('-').map(Number),first='9999',lm=lmonths(),out=[];if(lm.length)first=lm[lm.length-1];
+  S.d.docs.forEach(function(d){if(d.ym&&DOCT.indexOf(d.type)>=0&&d.ym<first)first=d.ym});
+  for(var i=0;i<120;i++){var x=new Date(Date.UTC(t[0],t[1]-1-i,1)).toISOString().slice(0,7);if(i>2&&x<first)break;out.push(x)}return out}
+function wmonths(){return dmonths()}
 function pDocs(){
-  var t=today().split('-').map(Number),miss={},mon=[],have={},first='9999',E=can('edit'),lm=lmonths(),wlo=wmin();if(lm.length&&lm[lm.length-1]<first)first=lm[lm.length-1];if(wlo<first)first=wlo;missing().forEach(function(m){miss[m.type+m.ym]=1});
-  S.d.docs.forEach(function(d){if(d.ym&&DOCT.indexOf(d.type)>=0){(have[d.type+d.ym]=have[d.type+d.ym]||[]).push(d);if(d.ym<first)first=d.ym}});
-  for(var i=0;i<120;i++){var x=new Date(Date.UTC(t[0],t[1]-1-i,1)).toISOString().slice(0,7);if(i>2&&x<first)break;mon.push(x)}
+  var miss={},mon=dmonths(),have={},E=can('edit'),lm=lmonths();missing().forEach(function(m){miss[m.type+m.ym]=1});
+  S.d.docs.forEach(function(d){if(d.ym&&DOCT.indexOf(d.type)>=0)(have[d.type+d.ym]=have[d.type+d.ym]||[]).push(d)});
   var other=S.d.docs.filter(function(d){return DOCT.indexOf(d.type)<0||!d.ym}).sort(sortDesc('date'));
   function cell(k,href){return'<a class="cell" style="--c:'+DC[k]+';text-decoration:none" href="'+href+'">'+k+'</a>'}
   function year(ym){var y=ym.slice(0,4),k='區權會紀錄',d=agm(y),lab=(y-1911)+' 年'+k;
@@ -775,7 +775,7 @@ function pDocs(){
   return'<div class="wrap"><div class="head"><h1>文件</h1>'+(E?btn('newdoc','＋ 新增文件','','go'):'')+'</div><p class="lead">'+(E?'色塊點開就能看，都能匯出 A4 的 PDF。會議記錄在網站上逐條寫，工作報告和收支明細自動排好，每年 12 月多一格區權會紀錄。虛線是還沒有，紅色是過了期限。':'每個月三份，色塊點開就能看，也能匯出 PDF。虛線表示還沒有。')+'</p>'+
     mon.map(function(ym){return'<div class="mrow"><b>'+(ym.slice(0,4)-1911)+'/'+ +ym.slice(5)+'</b>'+DOCT.map(function(k){var L=have[k+ym];
       if(k==='收支明細'&&lm.indexOf(ym)>=0)return cell(k,'#ledger-'+ym);
-      if(k==='工作報告')return ym>=wlo?cell(k,'#work-'+ym):'<span class="cell no">'+k+'</span>';
+      if(k==='工作報告')return cell(k,'#work-'+ym);
       if(L)return cell(k,'#doc-'+L[0].id);
       if(!E)return'<span class="cell no">'+k+'</span>';
       return'<button type="button" class="cell no'+(miss[k+ym]?' late':'')+'" data-do="newdoc" data-id="'+k+'/'+ym+'" aria-label="新增 '+rocym(ym)+k+'">'+(miss[k+ym]?'缺 ':'＋ ')+k+'</button>'}).join('')+'</div>'+(ym.slice(5)==='12'?year(ym):'')}).join('')+
@@ -841,7 +841,7 @@ var LCX={管理費收入:'#C9D6C1',其他收入:'#BCD1CD',固定定額支出:'#C
 function lsubtxt(l){if(l.B)return(l.B.detail||rocym(l.B.pm)+'被扣的代收手續費')+'，由保全公司回補';
   if(l.F){var f=l.F;return'應收 '+num(f.due)+'　累計已收 '+num(f.cumPaid)+'\n'+(f.nu?'未繳 '+f.nu+' 戶（'+num(f.unpaid)+'）':'已收齊')+'　手續費 '+num(f.fee)}
   if(l.grp==='管理費收入'&&(l.got!==''||l.due!==''))return(l.full?'':'收滿 '+num(lfull(l))+'　')+'已收 '+num(l.got)+'　未收 '+num(l.due);
-  return String(l.note||'').replace(/^自動帶入，已確認[；;]?/,'').replace(/^依收支明細表[^；;。\n]*[；;。]?\s*/,'')}
+  return String(l.note||'').replace(/^自動帶入，已確認[；;]?/,'').replace(/^(依收支明細表|原表[：:])[^\n]*/,'').trim()}   // 「原表：…」是匯入舊帳時留的出處，不印
 function pdfLedger(ym){var t=lio(ym),pm=ymAdd(ym,-1),ti=rocym(ym)+'份 收支明細報表';
   function box(D,g,L,left,sumLabel){D.table({pt:9,after:3.2,fill:LCX[g],cols:[{w:1},{w:25,al:'r'}],head:[left,'金額'],empty:'沒有資料',
     rows:L.map(function(l){return[{t:l.item+(l.vendor?'（'+l.vendor+'）':''),sub:lsubtxt(l)},num(l.amount)]}),sum:[sumLabel,num(lsum(L))]})}
