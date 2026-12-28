@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-VcpCWwvG0MwK+pxpt+2UFM7ywBh+mGF5e7sa7zcG3Rg=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-F9FAxPpjLO6Qecbq05AvQw9ZEwNgjdvKgEjF+qa9sDc=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -122,6 +122,7 @@ th,td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 /* 文件：每個月三格色塊 */
 .mrow{display:grid;grid-template-columns:3.4em repeat(3,minmax(0,1fr));gap:6px;align-items:center;margin-bottom:6px}
 .mrow>b{font-variant-numeric:tabular-nums;font-size:15px}
+.mrow.yr{grid-template-columns:3.4em minmax(0,1fr);margin-top:-2px}
 .cell{display:grid;place-items:center;min-height:44px;border:0;border-radius:4px;background:var(--c);color:var(--ink);font-weight:700;font-size:14px;padding:4px 2px}
 .cell.no{background:none;border:1.5px dashed var(--line);color:var(--mute);font-weight:400}
 .cell.late{border-color:var(--chop);color:var(--chop);font-weight:700}
@@ -130,6 +131,15 @@ th,td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .count{color:var(--mute);font-size:14px;margin:10px 0 8px}
 /* 收支報表 */
 .wrap.wide{max-width:900px}
+/* 文件的條目 */
+.its{display:grid;gap:8px}
+.it{display:flex;gap:6px;align-items:baseline;width:100%;text-align:left;background:var(--slip);border:1px solid var(--line);border-radius:4px;padding:10px 12px;margin:0;color:var(--ink)}
+button.it{border-color:var(--ink);border-width:1.5px}
+.it .itn{flex:none;min-width:2.2em}.it .itn.w{min-width:5.6em}.it .itb{display:grid;gap:4px;flex:1}.it .res{background:var(--paper);border-radius:3px;padding:6px 8px}
+.it.kv .itb{grid-template-columns:5.5em minmax(0,1fr);gap:8px}.it.kv .itb>b{color:var(--mute);font-weight:700}
+.crumb a{color:inherit}
+.pdfv{display:grid;gap:10px;margin-top:14px}.pdfv img{display:block;width:100%;height:auto;border:1px solid var(--line);background:#fff}
+a.row{display:block;text-decoration:none;color:var(--ink)}
 .led{display:grid;gap:12px;margin-top:14px}.led .col{display:grid;gap:12px;align-content:start}
 .lt{background:var(--slip);border:1.5px solid var(--ink);border-radius:4px;overflow:hidden}
 .lt>h2{display:flex;justify-content:space-between;gap:10px;background:var(--c,var(--line));padding:7px 12px;font-size:15px}
@@ -308,6 +318,166 @@ var FEE=(function(){
   function item(name,ym){var m=/(\d{1,2})\s*月/.exec(name||'')||/^\s*\d{2,4}\s*[\/\-.年]\s*(\d{1,2})\s*$/.exec(name||'');return m?(+m[1])+'月管理費':name?(/管理費/.test(name)?name:name+'管理費'):(+String(ym).slice(5))+'月管理費'}
   return{rows:rows,parse:parse,file:file,merge:merge,item:item};
 })();
+/* 匯出 PDF：把內容排在 A4 紙上，一頁畫成一張圖，再包成 PDF 檔。
+   不靠瀏覽器的列印功能，所以手機、電腦做出來的檔案都一樣，紙張固定是 A4（210 × 297 mm）。
+   用法：PDF.make({title:'標題',org:'單位',fit:true},function(D){D.title(..);D.h(..);D.table(..)}).then(function(r){r.blob, r.imgs, r.n}) */
+var PDF=(function(){
+var PW=210,PH=297,K=8,ML=15,MR=15,MT=15,MB=13,FOOT=7,PT=0.3528,
+  FAM='"PingFang TC","Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei","Heiti TC",sans-serif',
+  INK='#2A2A2A',MUTE='#6A6A6A',LINE='#C6C6C6',SOFT='#F1F1F1',   // 都用純灰：沒有色塊的頁面可以只存一個色版，檔案小很多
+  NOHEAD='，。、；：！？）」』】》〉,.;:!?)]}％%',NOTAIL='（「『【《〈([{';
+var mc=document.createElement('canvas').getContext('2d');
+function toks(s){return s.match(/[A-Za-z0-9$][A-Za-z0-9.,:\/$%@_\-+#~'’]*|\s+|[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]/g)||[]}
+/** 把一段字依寬度折成幾行。中文任何兩個字之間都能換行；英文單字和數字不拆開；標點不放在行首。 */
+function wrap(text,f,maxW){var out=[];mc.font=f;
+  String(text==null?'':text).split('\n').forEach(function(par){par=par.replace(/\s+$/,'');if(!par){out.push('');return}
+    var T=toks(par),line='',w=0;
+    for(var i=0;i<T.length;i++){var t=T[i],x=mc.measureText(t).width/K,sp=/^\s+$/.test(t);
+      if(w+x>maxW&&line){
+        if(sp){out.push(line);line='';w=0;continue}
+        if(NOHEAD.indexOf(t)>=0){line+=t;w+=x;continue}
+        var carry='';while(line.length>1&&NOTAIL.indexOf(line.slice(-1))>=0){carry=line.slice(-1)+carry;line=line.slice(0,-1)}
+        out.push(line);line=carry;w=mc.measureText(line).width/K}
+      if(x>maxW){for(var j=0;j<t.length;j++){var c=t[j],cw=mc.measureText(c).width/K;if(w+cw>maxW&&line){out.push(line);line='';w=0}line+=c;w+=cw}continue}
+      if(!line&&sp)continue;
+      line+=t;w+=x}
+    out.push(line)});
+  return out}
+
+/** 排版：回傳每一頁要畫的東西。sc 是整體縮放（為了擠進一頁時用）。 */
+function layout(meta,compose,sc){
+  var pages=[[]],cur=pages[0],y=MT,X=ML,W=PW-ML-MR,bot=PH-MB-FOOT,nobreak=0,D={};
+  function font(pt,w){return(w||400)+' '+(pt*sc*PT*K).toFixed(2)+'px '+FAM}
+  function lh(pt,r){return pt*sc*PT*(r||1.5)}
+  function u(mm){return mm*sc}
+  function pg(){cur=[];pages.push(cur);y=MT}
+  function need(h){if(!nobreak&&y+h>bot&&y>MT+.1)pg()}
+  function T(s,x,ym,f,color,al){if(s!=='')cur.push(['t',s,x,ym,f,color||INK,al||'l'])}
+  function R(x,y0,w,h,fill){cur.push(['r',x,y0,w,h,fill])}
+  function L(x1,y1,x2,y2,color,lw){cur.push(['l',x1,y1,x2,y2,color||LINE,lw||.2])}
+  /** 一段字。o：pt 字級、w 粗細、color、x 左邊縮多少、al 對齊、after 段後距離 */
+  function para(s,o){o=o||{};var pt=o.pt||10.5,f=font(pt,o.w),ind=o.x||0,h=lh(pt,o.lh),lines=wrap(s,f,W-ind);
+    lines.forEach(function(ln){need(h);T(ln,o.al==='c'?X+W/2:o.al==='r'?X+W:X+ind,y+h/2,f,o.color,o.al);y+=h});
+    y+=u(o.after==null?1.5:o.after)}
+  D.p=para;
+  D.gap=function(mm){y+=u(mm)};
+  /** 最上面的標題區 */
+  D.title=function(t,sub){var f=font(18,800);
+    if(meta.org){T(meta.org,X+W/2,y+lh(10)/2,font(10,600),MUTE,'c');y+=lh(10)+u(1)}
+    wrap(t,f,W).forEach(function(ln){T(ln,X+W/2,y+lh(18,1.35)/2,f,INK,'c');y+=lh(18,1.35)});
+    if(sub){y+=u(.5);wrap(sub,font(9.5),W).forEach(function(ln){T(ln,X+W/2,y+lh(9.5)/2,font(9.5),MUTE,'c');y+=lh(9.5)})}
+    y+=u(2.5);L(X,y,X+W,y,INK,.5);y+=u(.9);L(X,y,X+W,y,INK,.18);y+=u(5)};
+  /** 段落標題 */
+  D.h=function(t,color){var h=lh(12.5,1.4);need(h+u(14));y+=u(1.5);R(X,y+h/2-u(1.7),u(3.4),u(3.4),color||INK);T(t,X+u(5.2),y+h/2,font(12.5,800));y+=h+u(1);L(X,y,X+W,y,INK,.3);y+=u(2.8)};
+  /** 左邊標籤、右邊內容的對照表（會議資訊用） */
+  D.kv=function(rows,lw){lw=u(lw||24);var f=font(10.5),fb=font(10.5,700),h=lh(10.5);
+    rows.forEach(function(r){var lines=wrap(r[1],f,W-lw-u(2)),hh=lines.length*h+u(2.2);need(hh);
+      T(r[0],X+u(1),y+u(1.1)+h/2,fb,MUTE);lines.forEach(function(ln,i){T(ln,X+lw,y+u(1.1)+h*i+h/2,f)});y+=hh;L(X,y,X+W,y)});
+    y+=u(3.5)};
+  /** 一條內容：編號、標題、內文、決議。wide＝編號欄的寬度（條號比較長時用） */
+  D.item=function(no,title,text,res,resLabel,wide){var ind=no?u(wide||8.5):0,f=font(10.5),fb=font(11,700),h=lh(10.5),hb=lh(11);
+    if(title){var tl=wrap(title,fb,W-ind);need(hb*tl.length+h);if(no)T(no,X,y+hb/2,fb);tl.forEach(function(ln){T(ln,X+ind,y+hb/2,fb);y+=hb});y+=u(.6)}
+    if(text){var first=!title&&no;wrap(text,f,W-ind).forEach(function(ln,i){need(h);if(first&&i===0)T(no,X,y+h/2,wide?font(10.5,700):f);T(ln,X+ind,y+h/2,f);y+=h});y+=u(.8)}
+    if(res){var lab=(resLabel||'決議')+'：',lw=mc.measureText(lab)&&(mc.font=fb,mc.measureText(lab).width/K),rl=wrap(res,f,W-ind-lw-u(3));
+      need(h*Math.min(rl.length,2)+u(2));var y0=y;y+=u(.9);
+      rl.forEach(function(ln,i){if(!nobreak&&y+h>bot){R(X+ind,y0,W-ind,y-y0,SOFT);cur.unshift(cur.pop());pg();y0=y;y+=u(.9)}if(i===0)T(lab,X+ind+u(1.5),y+h/2,fb);T(ln,X+ind+u(1.5)+lw,y+h/2,f);y+=h});
+      y+=u(.9);R(X+ind,y0,W-ind,y-y0,SOFT);cur.unshift(cur.pop());y+=u(1)}
+    y+=u(2.2)};
+  /** 表格。o.cols：[{w:8 以上是公釐、小於 8 是剩下寬度的分配比例, al}]；o.head：標題列；o.rows：每一格是字串或 {t,sub,b,color}；o.sum：合計列；o.fill：標題列底色 */
+  D.table=function(o){var pt=o.pt||9.5,f=font(pt),fb=font(pt,700),fs=font(pt-1.5),h=lh(pt,1.4),hs=lh(pt-1.5,1.35),pad=u(1.4),gx=u(1.6),
+      fixed=0,flex=0,xs=[],ws=[];
+    o.cols.forEach(function(c){if(c.w>=8)fixed+=c.w*sc;else flex+=c.w||1});
+    var x=X;o.cols.forEach(function(c){var w=c.w>=8?c.w*sc:(W-fixed)*(c.w||1)/flex;xs.push(x);ws.push(w);x+=w});
+    function cellLines(c,i,ff){c=c==null?'':c;var t=typeof c==='object'?c:{t:c};return{t:t,main:wrap(t.t==null?'':String(t.t),t.b?fb:ff,ws[i]-gx*2),sub:t.sub?wrap(t.sub,fs,ws[i]-gx*2):[]}}
+    function drawRow(cells,ff,fill,top){var C=cells.map(function(c,i){return cellLines(c,i,ff)}),hh=Math.max.apply(null,C.map(function(c){return c.main.length*h+c.sub.length*hs}))+pad*2;
+      if(!nobreak&&y+hh>bot&&y>MT+.1){pg();if(o.head)head()}
+      if(fill)R(X,y,W,hh,fill);if(top)L(X,y,X+W,y,INK,.35);
+      C.forEach(function(c,i){var al=o.cols[i].al||'l',tx=al==='r'?xs[i]+ws[i]-gx:al==='c'?xs[i]+ws[i]/2:xs[i]+gx,yy=y+pad;
+        c.main.forEach(function(ln){T(ln,tx,yy+h/2,c.t.b||ff===fb?fb:ff,c.t.color,al);yy+=h});
+        c.sub.forEach(function(ln){T(ln,tx,yy+hs/2,fs,MUTE,al);yy+=hs})});
+      y+=hh;if(!fill||top)L(X,y,X+W,y)}
+    function head(){drawRow(o.head,fb,o.fill||SOFT)}
+    need(h*3+pad*4);if(o.head)head();
+    if(!o.rows.length&&o.empty)drawRow([{t:o.empty,color:MUTE}].concat(o.cols.slice(1).map(function(){return''})),f);
+    o.rows.forEach(function(r){drawRow(r,f)});
+    if(o.sum)drawRow(o.sum,fb,null,1);
+    y+=u(o.after==null?4:o.after)};
+  /** 並排兩欄（收支明細用）。左右各給一個函式，裡面照常呼叫 D.table 等；整塊不跨頁。 */
+  D.cols=function(fl,fr,gap){gap=gap==null?6:gap;var w=(W-gap)/2,X0=X,W0=W,y0=y;
+    function run(x,fn,real){var keep=cur,yy;if(!real)cur=[];X=x;W=w;y=real?y0:0;nobreak++;fn();nobreak--;yy=y;cur=keep;X=X0;W=W0;return yy}
+    var hL=run(X0,fl),hR=run(X0,fr),hh=Math.max(hL,hR);y=y0;
+    if(y+hh>bot&&y>MT+.1){pg();y0=y}
+    var a=run(X0,fl,1),b=run(X0+w+gap,fr,1);y=Math.max(a,b)};
+  /** 一排並列的數字方塊（收入、支出、結餘） */
+  D.band=function(items){var n=items.length,gap=u(3),w=(W-gap*(n-1))/n,hh=u(13);need(hh+u(4));
+    items.forEach(function(it,i){var x=X+i*(w+gap);R(x,y,w,hh,it.fill||SOFT);T(it.k,x+u(2.5),y+hh/2,font(10,700));T(it.v,x+w-u(2.5),y+hh/2,font(14,800),INK,'r')});y+=hh+u(5)};
+  /** 簽名欄 */
+  D.sign=function(names){var n=names.length,w=W/n,hh=u(16);need(hh);y+=u(9);
+    names.forEach(function(s,i){var x=X+i*w,lw=(mc.font=font(10.5,700),mc.measureText(s).width/K);T(s,x+u(1),y,font(10.5,700));L(x+u(3)+lw,y+u(2.2),x+w-u(4),y+u(2.2),INK,.25)});y+=u(7)};
+  D.width=function(){return W};
+  compose(D);
+  return pages}
+
+function draw(ops,i,n,meta){var c=document.createElement('canvas');c.width=PW*K;c.height=PH*K;var g=c.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.textBaseline='middle';
+  ops.forEach(function(o){
+    if(o[0]==='r'){g.fillStyle=o[5];g.fillRect(o[1]*K,o[2]*K,o[3]*K,o[4]*K)}
+    else if(o[0]==='l'){g.strokeStyle=o[5];g.lineWidth=o[6]*K;g.beginPath();g.moveTo(o[1]*K,o[2]*K);g.lineTo(o[3]*K,o[4]*K);g.stroke()}
+    else{g.font=o[4];g.fillStyle=o[5];g.textAlign=o[6]==='c'?'center':o[6]==='r'?'right':'left';g.fillText(o[1],o[2]*K,o[3]*K)}});
+  var fy=PH-MB-2,ff='400 '+(8*PT*K).toFixed(2)+'px '+FAM;
+  g.strokeStyle=LINE;g.lineWidth=.2*K;g.beginPath();g.moveTo(ML*K,(fy-3)*K);g.lineTo((PW-MR)*K,(fy-3)*K);g.stroke();
+  g.font=ff;g.fillStyle=MUTE;g.textAlign='left';g.fillText([meta.org,meta.title].filter(Boolean).join('　'),ML*K,fy*K);
+  g.textAlign='right';g.fillText((meta.stamp?meta.stamp+'　':'')+'第 '+(i+1)+' 頁，共 '+n+' 頁',(PW-MR)*K,fy*K);
+  return c}
+
+/** 一頁的畫面壓成 PDF 要的圖。優先用不失真的壓縮（字比較清楚、檔案也比較小）；全灰階的頁面只存一個色版。
+    瀏覽器太舊、沒有壓縮功能時改用 JPEG。 */
+function encode(c){var w=c.width,h=c.height;
+  function jpeg(){var u=c.toDataURL('image/jpeg',.88),bin=atob(u.slice(u.indexOf(',')+1)),b=new Uint8Array(bin.length);for(var j=0;j<bin.length;j++)b[j]=bin.charCodeAt(j);return{w:w,h:h,cs:'DeviceRGB',filter:'DCTDecode',data:b}}
+  if(typeof CompressionStream==='undefined')return Promise.resolve(jpeg());
+  var d=c.getContext('2d').getImageData(0,0,w,h).data,n=w*h,gray=true,i;
+  for(i=0;i<n*4;i+=4)if(d[i]!==d[i+1]||d[i+1]!==d[i+2]){gray=false;break}
+  var raw,k=0,x,y,row=(w+1)>>1;
+  // 灰階頁面：16 個灰階就夠（每個點 4 位元，兩個點擠一個位元組），再小一半
+  if(gray){raw=new Uint8Array(row*h);for(y=0;y<h;y++)for(x=0;x<w;x+=2){i=(y*w+x)*4;raw[y*row+(x>>1)]=(d[i]>>4)<<4|(x+1<w?d[i+4]>>4:15)}}
+  else{raw=new Uint8Array(n*3);for(i=0;i<n*4;i+=4){raw[k++]=d[i];raw[k++]=d[i+1];raw[k++]=d[i+2]}}
+  return new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()
+    .then(function(b){return{w:w,h:h,cs:gray?'DeviceGray':'DeviceRGB',bpc:gray?4:8,filter:'FlateDecode',data:new Uint8Array(b)}},function(){return jpeg()})}
+/** 把每一頁的圖包成 PDF（紙張 A4）。 */
+function pack(imgs,title){var enc=new TextEncoder(),parts=[],len=0,off=[0];
+  function put(x){var b=typeof x==='string'?enc.encode(x):x;parts.push(b);len+=b.length}
+  function obj(n,body){off[n]=len;put(n+' 0 obj\n'+body+'\nendobj\n')}
+  function hex(s){var h='FEFF';for(var i=0;i<s.length;i++)h+=('000'+s.charCodeAt(i).toString(16)).slice(-4).toUpperCase();return'<'+h+'>'}
+  var n=imgs.length,wpt='595.28',hpt='841.89',kids=[];   // A4：210 × 297 mm
+  put('%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n');
+  for(var i=0;i<n;i++)kids.push((4+i*3)+' 0 R');
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,'<< /Type /Pages /Count '+n+' /Kids ['+kids.join(' ')+'] >>');
+  var d=new Date(),z=function(v){return('0'+v).slice(-2)};
+  obj(3,'<< /Title '+hex(title||'')+' /Producer (community-site) /CreationDate (D:'+d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+z(d.getHours())+z(d.getMinutes())+z(d.getSeconds())+') >>');
+  imgs.forEach(function(m,i){var p=4+i*3,cs='q '+wpt+' 0 0 '+hpt+' 0 0 cm /Im0 Do Q';
+    obj(p,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+wpt+' '+hpt+'] /Resources << /XObject << /Im0 '+(p+1)+' 0 R >> >> /Contents '+(p+2)+' 0 R >>');
+    off[p+1]=len;put((p+1)+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+m.w+' /Height '+m.h+' /ColorSpace /'+m.cs+' /BitsPerComponent '+(m.bpc||8)+' /Filter /'+m.filter+' /Length '+m.data.length+' >>\nstream\n');put(m.data);put('\nendstream\nendobj\n');
+    obj(p+2,'<< /Length '+cs.length+' >>\nstream\n'+cs+'\nendstream')});
+  var total=3+n*3,xref=len,x='xref\n0 '+(total+1)+'\n0000000000 65535 f \n';
+  for(var k=1;k<=total;k++)x+=('000000000'+off[k]).slice(-10)+' 00000 n \n';
+  put(x+'trailer\n<< /Size '+(total+1)+' /Root 1 0 R /Info 3 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+  return new Blob(parts,{type:'application/pdf'})}
+
+/** meta：{title, org, stamp, fit}。fit＝盡量縮到一頁（最多縮到 72%），縮不進去就照正常大小分頁。 */
+function make(meta,compose){return new Promise(function(ok){
+  var S=meta.fit?[1,.94,.88,.82,.77,.72]:[1],pages,sc=1;
+  for(var i=0;i<S.length;i++){pages=layout(meta,compose,S[i]);sc=S[i];if(pages.length===1)break}
+  if(pages.length>1&&sc<1){sc=1;pages=layout(meta,compose,1)}
+  pages=pages.filter(function(p,i){return p.length||i===0});
+  var imgs=[],thumbs=[],i2=0;
+  (function step(){if(i2>=pages.length)return ok({blob:pack(imgs,meta.title),imgs:thumbs,n:imgs.length,scale:sc});
+    var c=draw(pages[i2],i2,pages.length,meta);
+    encode(c).then(function(m){imgs.push(m);
+      // 預覽用的小圖（寬 840），頁數多時只做前 6 頁
+      if(i2<6){var t=document.createElement('canvas');t.width=840;t.height=Math.round(840*PH/PW);var g=t.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(c,0,0,t.width,t.height);thumbs.push(t.toDataURL('image/jpeg',.8))}
+      c.width=c.height=0;i2++;setTimeout(step,0)})})()})}
+return{make:make,wrap:wrap}})();
 /* 社區網站 — 畫面。權限與流程規則在後端，這裡只負責顯示與收集資料。 */
 (function(){
 'use strict';
@@ -373,13 +543,13 @@ function take(r){
   if(!r.ok){if(r.needLogin){S.token='';mem.set('token','');load()}throw new Error(r.error||'發生錯誤')}
   if(r.token){S.token=r.token;if(!DEMO)mem.set('token',r.token)}
   if(r.part&&S.d){for(var k in r.part)S.d[k]=r.part[k];if(r.logsAdd&&S.d.logs)S.d.logs=S.d.logs.concat(r.logsAdd).slice(-400);if(r.today)S.d.today=r.today}
-  if(r.stages){S.d=r;if(!DEMO&&!r.me&&!r.locked)mem.set('pub',JSON.stringify(r))}
+  if(r.stages){S.work={};S.d=r;if(!DEMO&&!r.me&&!r.locked)mem.set('pub',JSON.stringify(r))}
   return r;
 }
 /** 送出寫入。成功後整頁更新。 */
 function send(action,o,msg,quiet){
   if(!quiet){document.body.classList.add('busy');toast('處理中…')}
-  return call(action,Object.assign({part:1},o||{})).then(take).then(function(r){done();render();toast(r.msg||msg||'已儲存');rewarm();return r},function(e){done();throw e});
+  return call(action,Object.assign({part:1},o||{})).then(take).then(function(r){S.work={};done();render();toast(r.msg||msg||'已儲存');rewarm();return r},function(e){done();throw e});
   function done(){document.body.classList.remove('busy')}
 }
 function act(action,o,msg){return send(action,o,msg).catch(function(e){toast(e.message)})}
@@ -489,10 +659,10 @@ function navRow(h,t){return'<button type="button" class="row" data-do="nav" data
 function dl(rows){var h=rows.filter(function(r){return r[1]!==''&&r[1]!=null&&r[1]!==false}).map(function(r){return'<dt>'+r[0]+'</dt><dd>'+(r[2]?r[1]:esc(r[1]))+'</dd>'}).join('');return h?'<dl>'+h+'</dl>':''}
 function btn(d,t,id,cls){return'<button type="button" class="btn '+(cls||'')+'" data-do="'+d+'"'+(id?' data-id="'+id+'"':'')+'>'+t+'</button>'}
 function sortDesc(k){return function(a,b){return String(b[k]).localeCompare(String(a[k]))}}
-function missing(){ // 每月三份文件，次月 15 日後還沒有就算漏
+function missing(){ // 會議記錄要有人寫、收支明細要有人記帳，次月 15 日後還沒有就算漏；每年 12 月多一份區權會紀錄。工作報告是自動排的，不會漏
   var have={},min='9999';S.d.docs.forEach(function(d){if(DOCT.indexOf(d.type)>=0&&d.ym){have[d.type+d.ym]=1;if(d.ym<min)min=d.ym}});lmonths().forEach(function(m){have['收支明細'+m]=1;if(m<min)min=m});
   var out=[],t=today().split('-').map(Number);
-  for(var i=1;i<=12;i++){var x=new Date(Date.UTC(t[0],t[1]-1-i,1)).toISOString().slice(0,7);if(x<min||(i===1&&t[2]<15))continue;DOCT.forEach(function(k){if(!have[k+x])out.push({type:k,ym:x})})}
+  for(var i=1;i<=12;i++){var x=new Date(Date.UTC(t[0],t[1]-1-i,1)).toISOString().slice(0,7);if(x<min||(i===1&&t[2]<15))continue;['會議記錄','收支明細'].forEach(function(k){if(!have[k+x])out.push({type:k,ym:x})});if(x.slice(5)==='12'&&!agm(x.slice(0,4)))out.push({type:'區權會紀錄',ym:x})}
   return out}
 function words(s){return String(s||'').replace(/[\s、，。・（）()]/g,'')}
 /** 同類別裡，設備相同、或位置與標題有重疊的舊案件 */
@@ -511,13 +681,13 @@ function openCases(){var u={緊急:0,急:1,一般:2};
 function tile(to,n,label,c,w){return(to.charAt(0)==='#'?'<a href="'+to+'"':'<button type="button" data-do="'+to+'"')+' class="tile'+(w?' w':'')+'" style="--c:'+c+(c==='var(--ink)'||c==='var(--chop)'?';--t:var(--slip)':'')+'"><b>'+n+'</b><span>'+label+'</span>'+(to.charAt(0)==='#'?'</a>':'</button>')}
 function pHome(){var d=S.d,E=can('edit'),op=openCases(),mine=op.filter(isMine),rest=op.filter(function(c){return!isMine(c)}),R=reminders(),miss=missing().length,
   ot=d.tasks.filter(function(t){return t.state!=='完工'}).sort(function(a,b){return b.no-a.no}),docs=d.docs.slice().sort(sortDesc('date')).slice(0,3),h='<div class="wrap"><h1 class="vh">總覽</h1><div class="tiles">';
-  if(E)h+=tile('#cases',mine.length,'件維修等你處理',mine.length?'var(--s4)':'var(--line)')+tile('#tasks',ot.length,'件待辦','var(--s0)')+tile('#cases',op.length,'件維修進行中','var(--s5)')+tile('#docs',miss||'齊',miss?'份文件還沒上傳':'每月文件都上傳了',miss?'var(--chop)':'var(--s7)')+'</div>'+(mine.length?sec('等你處理',rows(mine.map(caseRow).join(''))):'');
+  if(E)h+=tile('#cases',mine.length,'件維修等你處理',mine.length?'var(--s4)':'var(--line)')+tile('#tasks',ot.length,'件待辦','var(--s0)')+tile('#cases',op.length,'件維修進行中','var(--s5)')+tile('#docs',miss||'齊',miss?'份文件還沒做':'每月文件都齊了',miss?'var(--chop)':'var(--s7)')+'</div>'+(mine.length?sec('等你處理',rows(mine.map(caseRow).join(''))):'');
   else{h+=tile('#cases',op.length,'件維修進行中','var(--s5)')+tile('#tasks',ot.length,'件待辦','var(--s0)')+tile('tell','＋','回報問題','var(--ink)',1)+'</div>';rest=op}
   rest=rest.concat(d.cases.filter(function(c){return c.hold==='暫緩'&&c.stage!=='結案'}).sort(sortDesc('reportDate')));
   h+=(rest.length?sec('進行中的維修',rows(rest.map(caseRow).join(''))):'')+sec('待辦',rows(ot.slice(0,3).map(taskRow).join(''),'沒有待辦事項。'),'<a href="#tasks">全部 '+ot.length+' 件</a>')+(R.length?sec('提醒',rows(R.map(function(x){return'<a class="row" href="'+x[0]+'">'+esc(x[1])+'</a>'}).join(''))):'');
   if(!E)h+=sec('最新文件',rows(docs.map(docRow).join(''),'還沒有文件。'),'<a href="#docs">全部</a>');
   return h+'<div class="more">'+['sop:處理流程','rules:長期規則','handover:交接'].concat(can('admin')?['admin:管理']:[]).map(function(x){x=x.split(':');return'<button type="button" data-do="nav" data-id="'+x[0]+'">'+x[1]+'</button>'}).join('')+'</div>'+'</div>'}
-var DC={會議記錄:'var(--s5)',工作報告:'var(--s6)',收支明細:'var(--s3)'};
+var DC={會議記錄:'var(--s5)',工作報告:'var(--s6)',收支明細:'var(--s3)',區權會紀錄:'var(--s4)'};
 function docRow(x){var m=DOCT.indexOf(x.type)>=0&&x.ym;return'<button type="button" class="row" data-do="doc" data-id="'+x.id+'"><span class="rt"><b>'+(DC[x.type]?'<i class="sq" style="--c:'+DC[x.type]+'"></i>':'')+esc(m?rocym(x.ym)+' '+x.type:x.title)+'</b></span><span class="sub">'+esc([m?'':x.type,roc(x.date)].filter(Boolean).join('・'))+(can('read')&&!x.vis?' '+tag('不公開'):'')+'</span></button>'}
 
 /* ---------- 維修 ---------- */
@@ -575,25 +745,123 @@ function summary(c){var L=['【請委員表示意見】'+c.no+' '+c.title,'位�
   L.push('','核定方式：'+APPROVE[c.tier.approve]+(c.exception?'\n未照流程：'+c.exception:''));if(!DEMO)L.push(location.origin+location.pathname+'?openExternalBrowser=1#case-'+c.id);return L.join('\n')}
 
 /* ---------- 文件 ---------- */
+/* ---------- 文件：會議記錄一條一條寫在網站上；工作報告和收支明細照網站上的紀錄自動排好。三種都能匯出 A4 的 PDF ---------- */
+var SECS={會議記錄:['會議資訊','報告事項','討論事項','臨時動議','會後分工'],區權會紀錄:['會議資訊','報告事項','討論事項','臨時動議']},MEET=['時間','地點','主席','記錄','出席委員','列席人員'];
+function dtitle(x){return x.ym&&DOCT.indexOf(x.type)>=0?rocym(x.ym)+' '+x.type:x.title}
+function items(id){return(S.d.docitems||[]).filter(function(i){return i.docId===id}).sort(function(a,b){return a.ord-b.ord})}
+/** 依段落分組：先照這種文件固定的段落順序，其餘照出現的順序 */
+function groups(x){var order=(SECS[x.type]||[]).slice(),G={};items(x.id).forEach(function(i){var k=i.sec||'';if(order.indexOf(k)<0)order.push(k);(G[k]=G[k]||[]).push(i)});
+  return order.filter(function(k){return G[k]}).map(function(k){return{sec:k,L:G[k],meet:!!SECS[x.type]}})}
+function cn(n){var c='零一二三四五六七八九';return n<10?c[n]:n===10?'十':n<20?'十'+c[n-10]:n<100?c[Math.floor(n/10)]+'十'+(n%10?c[n%10]:''):String(n)}
+function ino(g,i,k){return!g.meet||g.sec==='會議資訊'||g.sec==='會後分工'?'':i.title?cn(k+1)+'、':(k+1)+'.'}
+/** 規約這類文件，標題本身就是條號（第一條、第八條之一）：條號放左邊，內文對齊在右邊 */
+function art(g,i){return!g.meet&&/^第[一二三四五六七八九十百]+條(之[一二三四五六七八九十]+)?$/.test(i.title||'')}
+/** 可以附檔案的文件：區權會紀錄（簽名後的正本）和規約辦法。每月的三份文件都在網站上寫或自動排，不用上傳 */
+var UPT=['區權會紀錄','規約辦法'];
+/** 某一年的區權會紀錄（每年年底開一次） */
+function agm(y){return S.d.docs.filter(function(d){return d.type==='區權會紀錄'&&String(d.ym||d.date||'').slice(0,4)===String(y)})[0]}
+/** 最早有紀錄的月份：工作報告從那個月開始排 */
+function wmin(){var m=today().slice(0,7);S.d.tasks.forEach(function(t){var x=String(t.at||'').slice(0,7);if(x&&x<m)m=x});S.d.cases.forEach(function(c){var x=String(c.reportDate||'').slice(0,7);if(x&&x<m)m=x});
+  S.d.docs.forEach(function(d){if(d.type==='工作報告'&&d.ym&&d.ym<m)m=d.ym});return m}
+function wmonths(){var t=today().split('-').map(Number),lo=wmin(),out=[];for(var i=0;i<60;i++){var x=new Date(Date.UTC(t[0],t[1]-1-i,1)).toISOString().slice(0,7);if(x<lo)break;out.push(x)}return out}
 function pDocs(){
-  var t=today().split('-').map(Number),miss={},mon=[],have={},first='9999',E=can('edit'),lm=lmonths();if(lm.length&&lm[lm.length-1]<first)first=lm[lm.length-1];missing().forEach(function(m){miss[m.type+m.ym]=1});
+  var t=today().split('-').map(Number),miss={},mon=[],have={},first='9999',E=can('edit'),lm=lmonths(),wlo=wmin();if(lm.length&&lm[lm.length-1]<first)first=lm[lm.length-1];if(wlo<first)first=wlo;missing().forEach(function(m){miss[m.type+m.ym]=1});
   S.d.docs.forEach(function(d){if(d.ym&&DOCT.indexOf(d.type)>=0){(have[d.type+d.ym]=have[d.type+d.ym]||[]).push(d);if(d.ym<first)first=d.ym}});
   for(var i=0;i<120;i++){var x=new Date(Date.UTC(t[0],t[1]-1-i,1)).toISOString().slice(0,7);if(i>2&&x<first)break;mon.push(x)}
   var other=S.d.docs.filter(function(d){return DOCT.indexOf(d.type)<0||!d.ym}).sort(sortDesc('date'));
-  return'<div class="wrap"><div class="head"><h1>文件</h1>'+(E?btn('newdoc','＋ 上傳','','go'):'')+'</div><p class="lead">'+(E?'色塊是已上傳，點開就能看。虛線是還沒有，紅色是過了期限，點一下補上。':'每個月三份，色塊點開就能看。虛線表示還沒上傳。')+'</p>'+
+  function cell(k,href){return'<a class="cell" style="--c:'+DC[k]+';text-decoration:none" href="'+href+'">'+k+'</a>'}
+  function year(ym){var y=ym.slice(0,4),k='區權會紀錄',d=agm(y),lab=(y-1911)+' 年'+k;
+    return'<div class="mrow yr"><b></b>'+(d?'<a class="cell" style="--c:'+DC[k]+';text-decoration:none" href="#doc-'+d.id+'">'+lab+'</a>':!E?'<span class="cell no">'+lab+'</span>':'<button type="button" class="cell no'+(miss[k+ym]?' late':'')+'" data-do="newdoc" data-id="'+k+'/'+ym+'">'+(miss[k+ym]?'缺 ':'＋ ')+lab+'</button>')+'</div>'}
+  return'<div class="wrap"><div class="head"><h1>文件</h1>'+(E?btn('newdoc','＋ 新增文件','','go'):'')+'</div><p class="lead">'+(E?'色塊點開就能看，都能匯出 A4 的 PDF。會議記錄在網站上逐條寫，工作報告和收支明細自動排好，每年 12 月多一格區權會紀錄。虛線是還沒有，紅色是過了期限。':'每個月三份，色塊點開就能看，也能匯出 PDF。虛線表示還沒有。')+'</p>'+
     mon.map(function(ym){return'<div class="mrow"><b>'+(ym.slice(0,4)-1911)+'/'+ +ym.slice(5)+'</b>'+DOCT.map(function(k){var L=have[k+ym];
-      if(k==='收支明細'&&lm.indexOf(ym)>=0)return'<a class="cell" style="--c:'+DC[k]+';text-decoration:none" href="#ledger-'+ym+'">'+k+'</a>';
-      if(L)return'<button type="button" class="cell" style="--c:'+DC[k]+'" data-do="doc" data-id="'+L[0].id+'">'+k+'</button>';
+      if(k==='收支明細'&&lm.indexOf(ym)>=0)return cell(k,'#ledger-'+ym);
+      if(k==='工作報告')return ym>=wlo?cell(k,'#work-'+ym):'<span class="cell no">'+k+'</span>';
+      if(L)return cell(k,'#doc-'+L[0].id);
       if(!E)return'<span class="cell no">'+k+'</span>';
-      return'<button type="button" class="cell no'+(miss[k+ym]?' late':'')+'" data-do="newdoc" data-id="'+k+'/'+ym+'" aria-label="上傳 '+rocym(ym)+k+'">'+(miss[k+ym]?'缺 ':'＋ ')+k+'</button>'}).join('')+'</div>'}).join('')+
+      return'<button type="button" class="cell no'+(miss[k+ym]?' late':'')+'" data-do="newdoc" data-id="'+k+'/'+ym+'" aria-label="新增 '+rocym(ym)+k+'">'+(miss[k+ym]?'缺 ':'＋ ')+k+'</button>'}).join('')+'</div>'+(ym.slice(5)==='12'?year(ym):'')}).join('')+
     sec('規約、公告與其他',rows(other.map(docRow).join(''),'還沒有文件。'))+'</div>'}
+/** 一份文件：內容一條一條列出來。委員和總幹事點任何一條就能改 */
+function pDoc(id){var x=by('docs',id);if(!x)return pDocs();var E=can('edit'),G=groups(x),f=filesOf('docs',id),n=items(id).length;
+  function one(g,i,k){var a=art(g,i),no=a?i.title:ino(g,i,k),h=(no?'<b class="itn'+(a?' w':'')+'">'+esc(no)+'</b>':'')+'<span class="itb">'+(i.title&&!a?'<b>'+esc(i.title)+'</b>':'')+(i.text?'<span class="pre">'+esc(i.text)+'</span>':E&&g.sec==='會議資訊'?'<span class="mute">還沒填</span>':'')+(i.result?'<span class="res pre"><b>決議：</b>'+esc(i.result)+'</span>':'')+'</span>';
+    return E?'<button type="button" class="it'+(g.sec==='會議資訊'?' kv':'')+'" data-do="item" data-id="'+i.id+'">'+h+'</button>':i.text||i.result||g.sec!=='會議資訊'?'<div class="it'+(g.sec==='會議資訊'?' kv':'')+'">'+h+'</div>':''}
+  return'<div class="wrap"><p class="crumb"><a href="#docs">文件</a>　'+esc(x.type)+(x.date?'　'+roc(x.date):'')+(can('read')&&!x.vis?' '+tag('不公開'):'')+'</p><h1 style="padding:2px 0 10px">'+esc(dtitle(x))+'</h1><div class="acts" style="margin:0 0 12px">'+(E?btn('newitem','＋ 新增條目',id,'go'):'')+(n||x.summary||x.decisions?btn('pdfdoc','匯出 PDF',id):'')+'</div>'+
+    (x.summary?'<p class="pre" style="margin-bottom:6px">'+esc(x.summary)+'</p>':'')+
+    (G.length?G.map(function(g){return sec(esc(g.sec||'內容'),'<div class="its">'+g.L.map(function(i,k){return one(g,i,k)}).join('')+'</div>')}).join(''):
+      x.decisions?sec('決議事項','<p class="pre">'+esc(x.decisions)+'</p>'):(f.length||x.link?'':'<p class="mute" style="margin-top:14px">'+(E?'還沒有內容。按「＋ 新增條目」一條一條加，寫完按「匯出 PDF」就是一份排好的文件。'+(UPT.indexOf(x.type)>=0?'已經有簽名或排好的正本時，按下面的「上傳檔案」。':''):'這份文件還沒有內容。')+'</p>'))+
+    (f.length||x.link?sec(UPT.indexOf(x.type)>=0?'檔案':'之前上傳的檔案','<div class="acts" style="margin-top:0">'+f.map(function(y){return btn('view',esc(y.name),y.id)}).join('')+(x.link?'<a class="btn" target="_blank" rel="noopener" href="'+esc(x.link)+'">開啟連結</a>':'')+'</div>'):'')+
+    (E?'<p class="links" style="margin-top:18px">'+(SECS[x.type]&&(n||x.decisions)?lk('mtask','分工轉成待辦',id):'')+lk('editdoc','修改標題與日期',id)+(UPT.indexOf(x.type)>=0?lk('up','上傳檔案','docs/'+id+'/doc'):'')+(can('admin')?f.map(function(y){return lk('delfile','移除 '+esc(y.name),y.id)}).join('')+lk('del','刪除','docs/'+id):'')+'</p>':'')+'</div>'}
+
+/* ---------- 工作報告：某個月有進度的維修和待辦，每件列出最新的一筆進度 ---------- */
+function md(at){var m=/^\d{4}-(\d\d)-(\d\d)/.exec(at||'');return m?+m[1]+'/'+ +m[2]:''}
+function wdata(ym){var W=S.work&&S.work[ym];if(!W)return null;
+  var C=W.cases.map(function(e){var c=by('cases',e.id);if(!c)return null;var hasA=c.actual!==''&&c.actual!=null,hasP=c.approvedAmount!==''&&c.approvedAmount!=null;
+      return{c:c,e:e,vendor:vname(c.vendorId),amount:hasA?c.actual:hasP?c.approvedAmount:'',est:!hasA&&hasP,text:e.text||(/完工|驗收|結案/.test(e.act)?c.result:'')||''}}).filter(Boolean),
+    T=W.tasks.map(function(e){var t=by('tasks',e.id);return t?{t:t,e:e,text:e.text||''}:null}).filter(Boolean);
+  return{C:C,T:T,sum:C.reduce(function(s,r){return s+(+r.amount||0)},0),err:W.err}}
+function wload(ym){S.work=S.work||{};if(S.work[ym]||S.wl===ym)return;S.wl=ym;
+  call('work',{ym:ym}).then(function(r){if(!r.ok)throw new Error(r.error||'讀不到');S.work[ym]=r}).catch(function(e){S.work[ym]={cases:[],tasks:[],err:e.message}}).then(function(){S.wl='';render()})}
+function pWork(ym){var M=wmonths(),D=wdata(ym),leg=S.d.docs.filter(function(d){return d.type==='工作報告'&&d.ym===ym})[0],lf=leg?filesOf('docs',leg.id):[];
+  var h='<div class="wrap"><p class="crumb"><a href="#docs">文件</a>　'+esc(S.d.settings.siteName)+'管理委員會</p><div class="head" style="padding-top:0"><h1>'+rocym(ym)+' 工作報告</h1><div class="acts" style="margin:0">'+(D&&(D.C.length||D.T.length)?btn('pdfwork','匯出 PDF',ym):'')+'</div></div>'+
+    (M.length>1?'<select id="fwm" aria-label="月份" style="max-width:220px">'+(M.indexOf(ym)<0?[ym]:[]).concat(M).map(function(x){return'<option value="'+x+'"'+(x===ym?' selected':'')+'>'+rocym(x)+'</option>'}).join('')+'</select>':'');
+  if(!D){wload(ym);return h+'<p style="margin-top:18px">'+wait('整理中…')+'</p></div>'}
+  h+='<p class="lead" style="margin-top:12px">'+(D.err?'<span class="bad">'+esc(D.err)+'</span>':'這個月有進度的維修 '+D.C.length+' 件、待辦 '+D.T.length+' 件，每一件列出最新的一筆進度。照網站上的紀錄自動整理，不用另外寫。')+'</p>';
+  h+=sec('維修',rows(D.C.map(function(r){return'<a class="row" href="#case-'+r.c.id+'"><span class="rt"><b>'+esc(r.c.title)+'</b>'+(r.amount!==''?'<span class="side num">'+num(r.amount)+(r.est?'<small>（核定）</small>':'')+'</span>':'')+'</span><span class="sub"><b>'+md(r.e.at)+'　'+esc(r.e.act)+'</b>'+(r.vendor?'・'+esc(r.vendor):'')+(can('read')&&!r.c.vis?' '+tag('不公開'):'')+'</span>'+(r.text?'<span class="sub pre">'+esc(r.text)+'</span>':'')+'</a>'}).join(''),'這個月沒有維修的進度。')+(D.sum?'<p class="small mute" style="margin-top:8px">金額合計 '+num(D.sum)+' 元（實付金額；還沒付款的用核定金額）。</p>':''));
+  h+=sec('待辦',rows(D.T.map(function(r){return'<button type="button" class="row" data-do="task" data-id="'+r.t.id+'"><span class="rt"><b>'+esc(r.t.title)+'</b></span><span class="sub"><b>'+md(r.e.at)+'　'+esc(r.e.act)+'</b></span>'+(r.text?'<span class="sub pre">'+esc(r.text)+'</span>':'')+'</button>'}).join(''),'這個月沒有待辦的進度。'));
+  if(lf.length)h+=sec('之前上傳的工作報告','<div class="acts" style="margin-top:0">'+lf.map(function(y){return btn('view',esc(y.name),y.id)}).join('')+'</div>');
+  return h+'</div>'}
+
+/* ---------- 匯出 PDF（排版在 pdf.js；紙張固定 A4） ---------- */
+function pdfOut(name,meta,compose){open('匯出 PDF','<p>'+wait('排版中…')+'</p>');
+  meta.org=S.d.settings.siteName+'管理委員會';meta.stamp=roc(today())+' 匯出';
+  setTimeout(function(){PDF.make(meta,compose).then(function(r){if(S.pdf&&S.pdf.url)URL.revokeObjectURL(S.pdf.url);
+    var fn=name+'.pdf',file=null,share=false;try{file=new File([r.blob],fn,{type:'application/pdf'});share=!INFRAME&&!!navigator.canShare&&navigator.canShare({files:[file]})}catch(e){}
+    S.pdf={url:URL.createObjectURL(r.blob),file:file,name:fn};
+    open('匯出 PDF','<p><b>'+esc(fn)+'</b><br><span class="mute">A4，共 '+r.n+' 頁</span></p>'+
+      (INFRAME?'<p class="hint" style="margin-top:8px">試用版不能下載檔案，正式網站才有「下載」和「分享」。下面是排好的樣子。</p>':'<div class="acts"><a class="btn go" id="pdfa" download="'+esc(fn)+'" href="'+S.pdf.url+'">下載 PDF</a>'+(share?btn('pdfshare','分享'):'')+'</div>')+
+      '<div class="pdfv">'+r.imgs.map(function(u,i){return'<img alt="第 '+(i+1)+' 頁" src="'+u+'">'}).join('')+'</div>'+(r.n>r.imgs.length?'<p class="hint">預覽只顯示前 '+r.imgs.length+' 頁，檔案裡是完整的 '+r.n+' 頁。</p>':''))
+  }).catch(function(e){open('匯出 PDF','<p class="err">沒有排出來：'+esc(e.message)+'</p>')})},30)}
+function fnm(t){var n=S.d.settings.siteName;t=t.replace(/\s+/g,'');return t.indexOf(n)===0?t:n+' '+t}
+function pdfDoc(id){var x=by('docs',id);if(!x)return;var G=groups(x),t=dtitle(x);
+  pdfOut(fnm(t),{title:t},function(D){D.title(t,x.date?roc(x.date):'');
+    if(x.summary){D.p(x.summary);D.gap(2)}
+    G.forEach(function(g){
+      if(g.sec==='會議資訊'){var R=g.L.filter(function(i){return i.text}).map(function(i){return[i.title,i.text]});if(R.length)D.kv(R);return}
+      if(g.sec)D.h(g.sec);
+      g.L.forEach(function(i,k){if(art(g,i))D.item(i.title,'',i.text,i.result,'',22);else D.item(ino(g,i,k),i.title,i.text,i.result)});D.gap(2)});
+    if(!G.length&&x.decisions){D.h('決議事項');D.p(x.decisions)}})}
+function pdfWork(ym){var R=wdata(ym);if(!R)return;var t=rocym(ym)+' 工作報告';
+  pdfOut(fnm(t),{title:t},function(D){D.title(t,'這個月有進度的維修 '+R.C.length+' 件、待辦 '+R.T.length+' 件，每一件列出最新的一筆進度');
+    D.h('維修');
+    D.table({cols:[{w:1},{w:1.7},{w:27},{w:23,al:'r'}],head:['項目','最新進度','廠商','金額'],empty:'這個月沒有維修的進度',
+      rows:R.C.map(function(r){return[{t:r.c.title,sub:[r.c.place,r.c.stage==='結案'?'已結案':r.c.hold||r.c.stage].filter(Boolean).join('・')},md(r.e.at)+'　'+r.e.act+(r.text?'\n'+r.text:''),r.vendor,r.amount!==''?{t:num(r.amount),sub:r.est?'核定金額':''}:'']}),
+      sum:R.sum?['合計','','',num(R.sum)]:null});
+    D.h('待辦');
+    D.table({cols:[{w:1},{w:1.7}],head:['事項','最新進度'],empty:'這個月沒有待辦的進度',rows:R.T.map(function(r){return[r.t.title,md(r.e.at)+'　'+r.e.act+(r.text?'\n'+r.text:'')]})})})}
+var LCX={管理費收入:'#C9D6C1',其他收入:'#BCD1CD',固定定額支出:'#C0CEDA',固定非定額支出:'#D9D3B4',非固定支出:'#E0C6BE',銀行餘額:'#D8CFC3'};
+function lsubtxt(l){if(l.B)return(l.B.detail||rocym(l.B.pm)+'被扣的代收手續費')+'，由保全公司回補';
+  if(l.F){var f=l.F;return'應收 '+num(f.due)+'　累計已收 '+num(f.cumPaid)+'\n'+(f.nu?'未繳 '+f.nu+' 戶（'+num(f.unpaid)+'）':'已收齊')+'　手續費 '+num(f.fee)}
+  if(l.grp==='管理費收入'&&(l.got!==''||l.due!==''))return(l.full?'':'收滿 '+num(lfull(l))+'　')+'已收 '+num(l.got)+'　未收 '+num(l.due);
+  return String(l.note||'').replace(/^自動帶入，已確認[；;]?/,'').replace(/^依收支明細表[^；;。\n]*[；;。]?\s*/,'')}
+function pdfLedger(ym){var t=lio(ym),pm=ymAdd(ym,-1),ti=rocym(ym)+'份 收支明細報表';
+  function box(D,g,L,left,sumLabel){D.table({pt:9,after:3.2,fill:LCX[g],cols:[{w:1},{w:25,al:'r'}],head:[left,'金額'],empty:'沒有資料',
+    rows:L.map(function(l){return[{t:l.item+(l.vendor?'（'+l.vendor+'）':''),sub:lsubtxt(l)},num(l.amount)]}),sum:[sumLabel,num(lsum(L))]})}
+  function G(D,g){box(D,g,(g===LGS[0]?fof(ym):[]).concat(lof(ym,g)),g==='管理費收入'?g:g+'項目',g+'合計')}
+  pdfOut(fnm(ti),{title:ti,fit:true},function(D){D.title(ti);
+    D.cols(function(){G(D,LGS[0]);G(D,LGS[1])},function(){G(D,LGS[2]);G(D,LGS[3]);G(D,LGS[4])});
+    D.band([{k:'本期收入合計',v:num(t.i),fill:LCX[LGS[0]]},{k:'本期支出合計',v:num(t.o),fill:LCX[LGS[4]]},{k:'本期結餘',v:num(t.i-t.o),fill:LCX[LGS[5]]}]);
+    D.cols(function(){box(D,LGS[5],lof(pm,LGS[5]),rocym(pm)+'銀行餘額','存款合計')},function(){box(D,LGS[5],lof(ym,LGS[5]),rocym(ym)+'銀行餘額','存款合計')});
+    D.sign(['主委','監委','財委','製表'])})}
 /** 把會議記錄裡的分工清單拆成一項一項，準備轉成待辦。
     優先讀【會後分工】以後的內容：沒有項目符號的短行是負責人，以冒號結尾的是分類，其餘每一個項目符號就是一件事。
     沒有分工清單時，改成每個議題的「決議」一件。 */
 var ROLE=/主委|委員|總幹事|人員|廠商|公司|律師|管理員|財委|監委|管委會|住戶/;
-function jobs(x){var t=String(x.decisions||''),i=t.indexOf('【會後分工】'),out=[],src='來源：'+(x.ym?rocym(x.ym):roc(x.date))+' '+(x.type||'')+(x.title&&x.title!==x.type?'「'+x.title+'」':'');
+function jobs(x){var t=String(x.decisions||''),i=t.indexOf('【會後分工】'),out=[],I=items(x.id),src='來源：'+(x.ym?rocym(x.ym):roc(x.date))+' '+(x.type||'')+(x.title&&x.title!==x.type?'「'+x.title+'」':'');
   function push(owner,grp,text){text=text.replace(/\s+/g,' ').replace(/[。；;]+$/,'');if(text.length<4)return;var ti=text.length<=60?text:text.slice(0,58)+'…';
     out.push({owner:owner,title:ti,desc:(owner?'負責：'+owner+'\n':'')+(grp?'分類：'+grp+'\n':'')+(ti!==text?text+'\n':'')+src})}
+  if(I.length){var A=I.filter(function(k){return k.sec==='會後分工'});
+    if(A.length){A.forEach(function(k){String(k.text||'').split('\n').forEach(function(ln){push(k.title,'',ln.replace(/^\s*([*•◦●○▪\-–·]|\d+[.、)）])\s*/,''))})});out.mode='會後分工';return out}
+    I.forEach(function(k){if(!k.result||k.sec==='會議資訊')return;var ti=(k.title||k.text||'').replace(/\s+/g,' ').trim();if(ti.length>60)ti=ti.slice(0,58)+'…';out.push({owner:'',title:ti,desc:'決議：'+k.result.replace(/\s+/g,' ').trim()+'\n'+src})});
+    out.mode='各議題的決議';return out}
   if(i>=0){var owner='',grp='';t.slice(i).split('\n').slice(1).forEach(function(raw){var ind=/^\s*/.exec(raw)[0].replace(/\t/g,'    ').length,s=raw.trim();if(!s)return;
       var b=/^([*•◦●○▪\-–·]|\d+[.、)）])\s*/.exec(s),body=(b?s.slice(b[0].length):s).trim(),num=!!b&&/^\d/.test(b[0]),head=body.replace(/^[（(]?[一二三四五六七八九十]+[)）、.]\s*/,'').replace(/[：:]\s*$/,'').trim(),endc=/[：:]\s*$/.test(body);
       if(!b){if(head.length<=18&&!/[。，,]/.test(head)){owner=head;grp=''}return}
@@ -604,12 +872,6 @@ function jobs(x){var t=String(x.decisions||''),i=t.indexOf('【會後分工】')
   var re=/(?:^|\n)(?:議題|臨時動議)[^\n：:]*[：:]\s*([^\n]+)\n([\s\S]*?)(?=\n(?:議題|臨時動議)|\n【|$)/g,m;
   while((m=re.exec(t))){var d=/決議[：:]\s*([\s\S]+)$/.exec(m[2]);if(!d)continue;var body=d[1].replace(/\s+/g,' ').trim(),ti=m[1].trim();if(ti.length>60)ti=ti.slice(0,58)+'…';out.push({owner:'',title:ti,desc:'決議：'+body+'\n'+src})}
   out.mode='各議題的決議';return out}
-function docView(id){var x=by('docs',id);if(!x)return;var f=filesOf('docs',id),m=x.ym&&DOCT.indexOf(x.type)>=0;
-  open(m?rocym(x.ym)+' '+x.type:x.title,dl([['日期',roc(x.date)],['重點',x.summary],['決議',x.decisions],['公開',can('read')&&!x.vis?'不公開':'']])+
-    (f.length||x.link?'<div class="acts">'+f.map(function(y){return btn('view',esc(y.name),y.id,'go')}).join('')+(x.link?'<a class="btn" target="_blank" rel="noopener" href="'+esc(x.link)+'">開啟連結</a>':'')+'</div>':'<p class="mute" style="margin-top:12px">沒有附檔。</p>')+
-    (can('edit')?'<p class="links" style="margin-top:14px">'+(x.type==='會議記錄'&&x.decisions?lk('mtask','分工轉成待辦',id):'')+lk('editdoc','修改',id)+lk('up','加附檔','docs/'+id+'/doc')+(can('admin')?f.map(function(y){return lk('delfile','移除 '+esc(y.name),y.id)}).join('')+lk('del','刪除','docs/'+id):'')+'</p>':''))}
-
-/* ---------- 廠商與合約 ---------- */
 function vstat(v){var L=S.d.cases.filter(function(c){return c.vendorId===v.id&&c.stage==='結案'}),s=0,G=S.d.ledger.filter(function(l){return l.vendorId===v.id});L.forEach(function(c){s+=c.actual===''?0:c.actual});return{n:L.length,s:s,all:S.d.cases.filter(function(c){return c.vendorId===v.id}),led:G}}
 function kRow(k){
   return'<button type="button" class="row" data-do="k" data-id="'+k.id+'"><span class="rt"><b>'+esc(vname(k.vendorId)||k.name)+'</b></span><span class="sub">'+[vname(k.vendorId)?k.name:'',k.amount!==''?(k.per||'')+' '+money(k.amount):''].filter(Boolean).map(esc).join('・')+(can('read')&&!k.vis?' '+tag('不公開'):'')+'</span></button>'}
@@ -676,11 +938,11 @@ function lrow(l){if(l.B)return'<button type="button" class="lr" data-do="fb" dat
   return'<button type="button" class="lr" data-do="le" data-id="'+l.id+'"><span>'+esc(l.item)+(l.vendor?'（'+esc(l.vendor)+'）':'')+(n?' '+tag('收據 '+n,'blue'):l.note?' '+tag('備註'):'')+(inc?'<span class="sub">'+(l.full?'':'收滿 '+num(lfull(l))+'　')+'已收 '+num(l.got)+'　未收 '+num(l.due)+'</span>':'')+'</span><b class="num">'+num(l.amount)+'</b></button>'}
 function lbox(L,g,left,right,sum){return'<div class="lt"><h2 style="--c:'+LC[g]+'"><span>'+left+'</span><span>'+(right||'金額')+'</span></h2>'+(L.map(lrow).join('')||'<p class="lr mute">沒有資料</p>')+'<div class="lr sum"><span>'+sum+'</span><b class="num">'+num(lsum(L))+'</b></div></div>'}
 function pLedger(ym){var E=can('edit'),t=lio(ym),pm=ymAdd(ym,-1),M=lmonths(),G=function(g){return lbox((g===LGS[0]?fof(ym):[]).concat(lof(ym,g)),g,g==='管理費收入'?g:g+'項目','',g+'合計')};
-  return'<div class="wrap wide"><p class="crumb">'+esc(S.d.settings.siteName)+'管理委員會</p><div class="head" style="padding-top:0"><h1>'+rocym(ym)+'份 收支明細報表</h1><div class="acts" style="margin:0">'+(E?btn('book','＋ 記帳',ym,'go'):'')+(INFRAME?'':btn('print2','列印'))+'</div></div>'+
+  return'<div class="wrap wide"><p class="crumb">'+esc(S.d.settings.siteName)+'管理委員會</p><div class="head" style="padding-top:0"><h1>'+rocym(ym)+'份 收支明細報表</h1><div class="acts" style="margin:0">'+(E?btn('book','＋ 記帳',ym,'go'):'')+btn('pdfledger','匯出 PDF',ym)+'</div></div>'+
    (M.length>1?'<select id="fym" aria-label="月份" style="max-width:220px">'+M.map(function(x){return'<option value="'+x+'"'+(x===ym?' selected':'')+'>'+rocym(x)+'</option>'}).join('')+'</select>':'')+
    '<div class="led"><div class="col">'+G(LGS[0])+G(LGS[1])+'</div><div class="col">'+G(LGS[2])+G(LGS[3])+G(LGS[4])+'</div></div>'+
    '<div class="tot"><div style="--c:var(--s7)">本期收入合計<b class="num">'+num(t.i)+'</b></div><div style="--c:var(--s1)">本期支出合計<b class="num">'+num(t.o)+'</b></div><div style="--c:var(--s0)">本期結餘<b class="num">'+num(t.i-t.o)+'</b></div></div>'+
-   '<div class="led">'+lbox(lof(pm,LGS[5]),LGS[5],rocym(pm)+'銀行餘額','','存款合計')+lbox(lof(ym,LGS[5]),LGS[5],rocym(ym)+'銀行餘額','','存款合計')+'</div><p class="sign"><span>主委</span><span>監委</span><span>財委</span><span>製表</span></p><p class="small mute noprint" style="margin-top:14px">點任何一項可以看收據照片和備註。</p></div>'}
+   '<div class="led">'+lbox(lof(pm,LGS[5]),LGS[5],rocym(pm)+'銀行餘額','','存款合計')+lbox(lof(ym,LGS[5]),LGS[5],rocym(ym)+'銀行餘額','','存款合計')+'</div><p class="sign"><span>主委</span><span>監委</span><span>財委</span><span>製表</span></p><p class="small mute" style="margin-top:14px">點任何一項可以看收據照片和備註。按「匯出 PDF」會排成一張 A4。</p></div>'}
 /** 收支頁只放兩樣：目前結餘，和過去每個月的收入、支出、結餘。細項在各月報表裡。 */
 /** 各月月底結餘。有記銀行餘額的月份用存款合計；沒記的月份，要當月的收入和支出都登錄了，才用上個月的結餘加當月結餘往下推；碰到還沒登錄完的月份就停在上個月。 */
 function lbal(){var B={},ms={},out=[],cur=null,wait='';
@@ -854,7 +1116,23 @@ function quoteForm(c,q){var web=q.kind==='網路',V=S.d.vendors.filter(function(
     var fl=o.files,nv=o.nv,v=V.filter(function(x){return x.name===o.vendor})[0],p=Promise.resolve(v?v.id:(q.vendorId||''));delete o.files;delete o.nv;
     if(!web&&!v&&nv)p=send('save',{table:'vendors',data:{name:o.vendor,trade:c.trade}}).then(function(r){return r.id});
     return p.then(function(vid){return send('save',{table:'quotes',id:q.id,rev:q.rev,data:Object.assign(o,{caseId:c.id,kind:q.kind,vendorId:web?'':vid})})}).then(function(r){return upload(fl,'quotes',r.id,'quote')})})}
-function docForm(x){form(x.id?'修改文件':'上傳文件',[['',[['type','種類','sel',{opts:DOCT.concat(DOCO)}],['ym','哪個月份','month',{hint:'每月固定的文件才需要。'}]],'two'],['title','標題','text',{hint:'留白會用種類當標題。'}],['date','日期','date'],['summary','重點','area',{hint:'住戶不開檔案也能知道內容。'}],['decisions','決議事項','area',{hint:'會議記錄用。會後的分工清單貼在最後，前面加一行【會後分工】，存檔後按「分工轉成待辦」就能一次建立。'}],['link','雲端連結','text',{ph:'https://，已經放在別處時才填'}]].concat(x.id?[]:[['files','檔案','file',{many:1,hint:'PDF、Word、Excel 或照片，每個 10 MB 以內。'}]],[['vis','住戶看得到','check',{hint:'公開前請確認沒有住戶姓名、電話或欠繳名單。'}]]),x,function(o){var f=o.files;delete o.files;o.title=o.title||o.type;return send('save',{table:'docs',id:x.id,rev:x.rev,data:o}).then(function(r){return upload(f,'docs',r.id,'doc')})})}
+function docForm(x){var T=['會議記錄'].concat(DOCO);if(x.type==='區權會紀錄'&&!x.id)x.title=x.title||((x.ym||today()).slice(0,4)-1911)+' 年區分所有權人會議紀錄';if(x.type&&T.indexOf(x.type)<0)T.push(x.type);
+  form(x.id?'修改文件':'新增文件',[['',[['type','種類','sel',{opts:T}],['ym','哪個月份','month',{hint:'每月的會議記錄才需要。'}]],'two'],['title','標題','text',{hint:'留白會用種類當標題。'}],['date','日期','date'],['summary','重點','area',{hint:'一兩句話，放在文件最前面。可不填。'}]].concat(x.decisions?[['decisions','決議事項（舊格式）','area']]:[],x.link?[['link','雲端連結','text']]:[],[['vis','住戶看得到','check',{hint:'公開前請確認內容適合給住戶看。'}]]),x,function(o){o.title=o.title||o.type;
+    return send('save',{table:'docs',id:x.id,rev:x.rev,data:o}).then(function(r){if(x.id)return;var id=r.id;if(!id)return;
+      return(SECS[o.type]?send('itemsAdd',{docId:id,rows:MEET.map(function(k){return{sec:'會議資訊',title:k,text:k==='時間'&&o.date?roc(o.date):''}})},'已建立，請一條一條填',1):Promise.resolve()).then(function(){go('#doc-'+id)})})})}
+/** 新增或修改一條內容 */
+function itemForm(x,it){var secs=SECS[x.type],E=!!it,v=it||{sec:(S.lsec&&S.lsec[x.id])||(secs?secs[1]:'')};
+  var F=[secs?['sec','放在哪一段','sel',{opts:secs.concat(v.sec&&secs.indexOf(v.sec)<0?[v.sec]:[])}]:['sec','段落名稱','text',{hint:'可不填。同一個名稱的會排在一起。'}],
+    ['title','標題','text',{hint:secs?'議題寫案由；「會議資訊」寫項目（例：地點）；「會後分工」寫負責人。可不填。':'可不填。'}],['text','內容','area',{hint:secs?'說明、報告的內容。「會後分工」一行寫一件事。':''}]];
+  if(secs)F.push(['result','決議','area',{hint:'有決議才填。之後可以一鍵轉成待辦。'}]);
+  if(!E)F.push(['many','一次加很多條','check',{hint:'勾選後，「內容」的每一行各算一條（標題和決議不會用到）。'}]);
+  if(E)F.push(['h','<p class="links">'+lk('itemup','上移',it.id)+lk('itemdown','下移',it.id)+lk('itemdel','刪除這一條',it.id)+'</p>','html']);
+  form(E?'修改條目':'新增條目',F,v,function(o){if(!o.title&&!o.text)throw new Error('標題和內容至少填一樣');
+    if(E)return send('save',{table:'docitems',id:it.id,rev:it.rev,data:{sec:o.sec,title:o.title,text:o.text,result:o.result||''}});
+    (S.lsec=S.lsec||{})[x.id]=o.sec;
+    var R=o.many?o.text.split('\n').map(function(l){return l.trim()}).filter(Boolean).map(function(l){return{sec:o.sec,text:l}}):[{sec:o.sec,title:o.title,text:o.text,result:o.result||''}];
+    if(!R.length)throw new Error('請填內容');
+    return send('itemsAdd',{docId:x.id,rows:R})},E?'儲存':'新增')}
 function vendorForm(v){form(v.id?'修改廠商':'新增廠商',[['',[['name','名稱','text',{req:1}],['trade','類別','sel',{opts:Object.keys(TRADES)}]],'two'],['note','內部評語','area',{hint:'準不準時、報價有沒有漏項、收尾乾不乾淨。只有委員會看得到。'}],['stop','不再合作','check']],v,function(o){return send('save',{table:'vendors',id:v.id,rev:v.rev,data:o})})}
 function kForm(k){form(k.id?'修改合約':'新增合約',[['name','合約名稱','text',{req:1}],['',[['vendorId','廠商','sel',{opts:[['','請選擇']].concat(S.d.vendors.map(function(v){return[v.id,v.name]}))}],['trade','類別','sel',{opts:Object.keys(TRADES)}]],'two'],['start','開始日','date'],['',[['amount','金額','num'],['per','計價方式','text',{ph:'每月、每次、每年'}]],'two'],['scope','服務內容','area'],['note','內部備註','area'],['vis','住戶看得到','check',{hint:'只公開名稱、開始日、金額和服務內容，合約檔案不會公開。'}]],k,function(o){return send('save',{table:'contracts',id:k.id,rev:k.rev,data:o})})}
 function memberForm(m){var P=m.pending,F=[['',[['name','姓名','text',{req:1}],['title','職稱','text',{ph:'財務委員、總幹事'}]],'two']];
@@ -867,7 +1145,7 @@ function memberForm(m){var P=m.pending,F=[['',[['name','姓名','text',{req:1}],
 
 /* ---------- 動作 ---------- */
 var DO={
- close:function(){close()},reload:function(){location.reload()},login:login,view:view,doc:docView,rule:ruleView,newrule:function(){ruleForm({vis:false})},editrule:function(id){ruleForm(by('rules',id))},
+ close:function(){close()},reload:function(){location.reload()},login:login,view:view,doc:function(id){go('#doc-'+id)},rule:ruleView,newrule:function(){ruleForm({vis:false})},editrule:function(id){ruleForm(by('rules',id))},
  logoutall:function(){(DEMO?Promise.resolve():call('logoutAll')).then(function(){DO.logout();toast('所有裝置都登出了')})},
  logout:function(){if(!DEMO)call('logout');S.token='';mem.set('token','');close(true);S.d.me=null;if(DEMO)$('#dw').value='';load()},
  st:function(id){S.filter.st=id;render()},
@@ -945,7 +1223,7 @@ var DO={
    ['done','這一期已經全部收齊','check',{hint:'網站上的入帳明細不完整（更早的報表沒匯入）、但後台顯示已經收齊時才勾。'}],['note','備註','text',{ph:'例如：三戶這期不用繳'}]],
    {due:s.fixed?s.fixDue:'',units:s.fixed?s.fixUnits:'',done:!!s.done,note:s.fixNote||''},function(o){return send('feeFix',{period:per,data:o})})},
  mtask:function(id){var x=by('docs',id);if(!x)return;var J=jobs(x),done={},left=0;S.d.tasks.forEach(function(t){if(t.src===id)done[t.title]=1});J.forEach(function(j){if(!done[j.title])left++});
-  if(!J.length){open('分工轉成待辦','<p>這份會議記錄裡找不到分工清單，也找不到「決議：」開頭的內容。</p><p class="hint">按「修改」，把會後的分工清單貼在「決議事項」最後，前面加一行【會後分工】。負責人自己一行，每件事前面加「*」或「•」。</p>');return}
+  if(!J.length){open('分工轉成待辦','<p>這份會議記錄裡還沒有可以轉成待辦的內容。</p><p class="hint">兩種寫法都可以：在「會後分工」段落新增條目，標題寫負責人，內容一行一件事；或是在議題的「決議」欄寫下決議，每個有決議的議題會變成一件待辦。</p>');return}
   var last='';open('分工轉成待辦','<form id="mt" novalidate><p class="hint" style="margin-top:0">從'+J.mode+'整理出 '+J.length+' 項'+(left<J.length?'，其中 '+(J.length-left)+' 項之前建立過':'')+'。勾選的才會建立。待辦是住戶也看得到的，不適合公開的請取消勾選。</p>'+
    J.map(function(j,i){var h=j.owner!==last?'<h3 style="margin:14px 0 4px;font-size:15px">'+esc(j.owner||'未標負責人')+'</h3>':'';last=j.owner;var d=done[j.title];
     return h+'<label class="c"><input type="checkbox" data-i="'+i+'"'+(d?' disabled':' checked')+'><span><b>'+esc(j.title)+'</b>'+(d?'<br><small>已經建立過</small>':'')+'</span></label>'}).join('')+
@@ -983,7 +1261,8 @@ var DO={
      send('feeImport',{rows:r.items.map(function(x){return{period:x.k,unit:x.unit,paid:x.p,fee:x.f,net:x.t,payDate:x.dt,inDate:x['in'],way:x.way,sid:x.id,rid:x.rid}})}).then(function(){close(true);go('#money');render()}).catch(function(e){b.disabled=false;b.textContent='匯入';var p=$('#fe_err');p.textContent=e.message;p.hidden=false})}
    }).catch(function(x){out.innerHTML='<p class="err">'+esc(x.message)+'</p>';inp.value=''})}},
  book:function(ym){bookForm(/^\d{4}-\d{2}$/.test(ym||'')?ym:ymAdd(today().slice(0,7),-1))},
- print2:function(){window.print()},
+ pdfledger:function(ym){pdfLedger(ym)},pdfwork:function(ym){pdfWork(ym)},pdfdoc:function(id){pdfDoc(id)},
+ pdfshare:function(){if(S.pdf&&S.pdf.file)navigator.share({files:[S.pdf.file],title:S.pdf.name}).catch(function(){})},
  advance:function(id){var c=by('cases',id),miss=c.gate.filter(function(g){return!g.ok}),hard=miss.filter(function(g){return g.must}),n=S.d.stages[si(c)+1];
   if(hard.length)return open('還不能進入'+n,'<p>這幾項一定要完成：</p><ul class="bul">'+hard.map(function(g){return'<li>'+esc(g.t)+'</li>'}).join('')+'</ul>');
   if(miss.length)return form('還缺 '+miss.length+' 項',[['h','<div><ul class="bul">'+miss.map(function(g){return'<li>'+esc(g.t)+'</li>'}).join('')+'</ul><p style="margin-top:8px">建議先補齊。真的沒辦法，寫明原因可以繼續，核定的人和住戶都會看到。</p></div>','html'],['exception','原因','area',{req:1,ph:'例：原廠獨家零件，只有一家能報'}]],{},function(o){return send('advance',{id:id,rev:c.rev,exception:o.exception},'已進入'+n)},'寫明原因並繼續');
@@ -1000,9 +1279,12 @@ var DO={
  up:function(p){var a=p.split('/');form('上傳',[['files','選擇檔案','file',{req:1,many:1,accept:a[2]==='before'||a[2]==='after'?'image/*':''}]],{},function(o){return upload(o.files,a[0],a[1],a[2])},'上傳')},
  delfile:function(id){var f=by('files',id);ask('移除檔案','「'+f.name+'」會從網站移除，原檔仍留在雲端硬碟。','移除',function(){var keep=S.d.files;S.d.files=keep.filter(function(x){return x.id!==id});close(true);render();toast('移除中…');
    send('delFile',{id:id},'已移除',1).catch(function(e){S.d.files=keep;render();toast('沒有移除成功：'+e.message)});return'keep'},1)},
- del:function(p){var a=p.split('/'),x=by(a[0],a[1]);ask('刪除','「'+(x.title||x.name||x.item||x.vendor)+'」會從網站移除，之後還可以在「管理」還原。','刪除',function(){return send('trash',{table:a[0],id:a[1]},'已刪除').then(function(){if(a[0]==='cases')go('#cases');if(a[0]==='vendors')go('#vendors')})},1)},
+ del:function(p){var a=p.split('/'),x=by(a[0],a[1]);ask('刪除','「'+(x.title||x.name||x.item||x.vendor)+'」會從網站移除，之後還可以在「管理」還原。','刪除',function(){return send('trash',{table:a[0],id:a[1]},'已刪除').then(function(){if(a[0]==='cases')go('#cases');if(a[0]==='vendors')go('#vendors');if(a[0]==='docs')go('#docs')})},1)},
  restore:function(p){var a=p.split('/');act('restore',{table:a[0],id:a[1]},'已還原')},
  newdoc:function(p){var a=(p||'').split('/');if(a[0]==='收支明細'&&a[1])return DO.book(a[1]);docForm({type:a[0]||'會議記錄',ym:a[1]||(p?'':today().slice(0,7)),date:today(),vis:true})},editdoc:function(id){docForm(by('docs',id))},
+ newitem:function(id){itemForm(by('docs',id))},item:function(id){var it=by('docitems',id);if(it)itemForm(by('docs',it.docId),it)},
+ itemup:function(id){send('itemMove',{id:id,dir:-1},'已上移').then(function(){close(true)}).catch(function(e){toast(e.message)})},itemdown:function(id){send('itemMove',{id:id,dir:1},'已下移').then(function(){close(true)}).catch(function(e){toast(e.message)})},
+ itemdel:function(id){var it=by('docitems',id);ask('刪除這一條','「'+(it.title||String(it.text).slice(0,30))+'」會從文件移除。主委可以在「管理」還原。','刪除',function(){return send('itemDel',{id:id},'已刪除')},1)},
  newv:function(){vendorForm({})},editv:function(id){vendorForm(by('vendors',id))},newk:function(){kForm({})},editk:function(id){kForm(by('contracts',id))},
  report:function(){copyBox('交接報告',report(),INFRAME?'':'<div class="acts">'+btn('print','列印')+'</div>')},
  print:function(){var t=$('#cp').textContent;close(true);$('#main').innerHTML='<div class="wrap"><div class="pre">'+esc(t)+'</div></div>';window.print();render()},
@@ -1023,18 +1305,18 @@ var DO={
 function go(h){if(location.hash!==h)location.hash=h}
 var last='';
 function render(){
-  if(!S.d)return;var d=S.d,h=location.hash.slice(1)||'home',m=/^(case|vendor|ledger)-(.+)$/.exec(h),p=m?m[1]:h;
+  if(!S.d)return;var d=S.d,h=location.hash.slice(1)||'home',m=/^(case|vendor|ledger|doc|work)-(.+)$/.exec(h),p=m?m[1]:h;
   document.title=d.settings.siteName+'｜維修與文件';$('#brand').textContent=d.settings.siteName;$('#who').textContent=d.me?d.me.name:'登入';
-  var N=[['home','首頁'],['tasks','待辦'],['cases','維修'],['money','收支'],['docs','文件'],['vendors','廠商']];$('#nav').innerHTML=d.locked?'':N.map(function(x){var on=x[0]===p||p==='case'&&x[0]==='cases'||p==='vendor'&&x[0]==='vendors'||p==='ledger'&&x[0]==='money';return'<a href="#'+x[0]+'"'+(on?' class="on" aria-current="page"':'')+'>'+x[1]+'</a>'}).join('');$('nav').hidden=!!d.locked;
+  var N=[['home','首頁'],['tasks','待辦'],['cases','維修'],['money','收支'],['docs','文件'],['vendors','廠商']];$('#nav').innerHTML=d.locked?'':N.map(function(x){var on=x[0]===p||p==='case'&&x[0]==='cases'||p==='vendor'&&x[0]==='vendors'||p==='ledger'&&x[0]==='money'||(p==='doc'||p==='work')&&x[0]==='docs';return'<a href="#'+x[0]+'"'+(on?' class="on" aria-current="page"':'')+'>'+x[1]+'</a>'}).join('');$('nav').hidden=!!d.locked;
   var M=$('#main');
   if(d.locked){M.innerHTML=pLocked();$('#rcf').onsubmit=unlock;warm('p',['pub']);return}
-  M.innerHTML=p==='case'?pCase(m[2]):p==='vendor'?pVendor(m[2]):p==='ledger'?pLedger(m[2]):({money:pMoney,tasks:pTasks,cases:pCases,docs:pDocs,vendors:pVendors,sop:pSop,rules:pRules,handover:pHand,admin:pAdmin}[p]||pHome)();
+  M.innerHTML=p==='case'?pCase(m[2]):p==='vendor'?pVendor(m[2]):p==='ledger'?pLedger(m[2]):p==='doc'?pDoc(m[2]):p==='work'?pWork(m[2]):({money:pMoney,tasks:pTasks,cases:pCases,docs:pDocs,vendors:pVendors,sop:pSop,rules:pRules,handover:pHand,admin:pAdmin}[p]||pHome)();
   lazy();if(p==='handover')calendar();if(p==='money')lchart();if(h!==last){scrollTo(0,0);last=h}
 }
 addEventListener('hashchange',function(){close(true);render()});
 document.addEventListener('click',function(e){var b=e.target.closest('[data-do]');if(!b)return;e.preventDefault();var f=DO[b.dataset.do];if(f)f(b.dataset.id)});
 document.addEventListener('toggle',function(e){if(e.target.id){S.det=S.det||{};S.det[e.target.id]=e.target.open}},true);
-document.addEventListener('change',function(e){var t=e.target;if(t.id==='ft'){S.filter.trade=t.value;render()}if(t.id==='fv'){S.filter.vendor=t.value;render()}if(t.id==='fterm'){S.term=t.value;render()}if(t.id==='fym')go('#ledger-'+t.value);if(t.dataset.tick)act('tick',{id:t.dataset.tick,done:t.checked},t.checked?'已完成':'已取消')});
+document.addEventListener('change',function(e){var t=e.target;if(t.id==='ft'){S.filter.trade=t.value;render()}if(t.id==='fv'){S.filter.vendor=t.value;render()}if(t.id==='fterm'){S.term=t.value;render()}if(t.id==='fym')go('#ledger-'+t.value);if(t.id==='fwm')go('#work-'+t.value);if(t.dataset.tick)act('tick',{id:t.dataset.tick,done:t.checked},t.checked?'已完成':'已取消')});
 var comp=false;document.addEventListener('compositionstart',function(){comp=true});document.addEventListener('compositionend',function(e){comp=false;if(e.target.id==='fq')search(e.target)});
 document.addEventListener('input',function(e){if(e.target.id==='fq'&&!comp)search(e.target)});
 function search(t){S.filter.q=t.value;var p=t.selectionStart;render();var n=$('#fq');n.focus();n.setSelectionRange(p,p)}
