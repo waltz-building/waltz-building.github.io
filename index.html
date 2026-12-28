@@ -5,7 +5,7 @@
 <title>圓舞曲大樓｜維修與文件</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 24 24'%3E%3Crect width='22' height='10' fill='%23CFA69B'/%3E%3Crect y='12' width='10' height='10' fill='%239BAFC0'/%3E%3Crect x='12' y='12' width='10' height='10' fill='%23ABBDA1'/%3E%3C/svg%3E">
 <link rel="apple-touch-icon" href="icon.png">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-surR1Lp6r45jXXMOoCnsOBcayM9wzESU4yn+aM/pTAs=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-HhNKvBpij6cnVSSaEVNfDsIpkOUjEwzZQ1NiwH9QHGM=' https://accounts.google.com/gsi/client; style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style; img-src 'self' data: blob: https://drive.google.com https://*.googleusercontent.com; connect-src https://script.google.com https://script.googleusercontent.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
@@ -202,6 +202,9 @@ dialog::backdrop{background:#3b3a3899}
 .dt{font-size:21px;line-height:1.35}
 .db label.f{display:grid;gap:5px;align-content:start;font-weight:700;font-size:15px}.db label.f small,.hint{font-weight:400;color:var(--mute);font-size:14px;line-height:1.5}
 .db label.c{display:flex;gap:10px;align-items:flex-start}
+.db label.pk{padding:10px 0;border-bottom:1px solid var(--line);min-height:44px;cursor:pointer}.pk small{color:var(--mute);font-size:14px;font-weight:400;line-height:1.5}
+.pk:has(input:not(:checked)) b{color:var(--mute);font-weight:400;text-decoration:line-through}
+.pkbar{position:sticky;bottom:0;margin:14px -16px -20px;padding:10px 16px 14px;background:var(--paper);border-top:1.5px solid var(--ink)}.pkbar .err{margin:0 0 8px}
 .two{display:grid;gap:14px;align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))}
 .err{background:#ecd9d4;color:var(--chop);border-radius:4px;padding:10px 12px;font-weight:700}
 .panel{background:var(--slip);border:1px solid var(--line);border-radius:4px;padding:12px 14px}
@@ -583,7 +586,8 @@ var dlg=$('#dlg'),dirty=false;
 function open(title,html){dirty=false;dlg.innerHTML='<div class="dh"><h2>'+esc(title)+'</h2><button type="button" data-do="close">關閉</button></div><div class="db">'+html+'</div>';if(!dlg.open)dlg.showModal();dlg.scrollTop=0}
 function close(force){if(dirty&&!force){dirty=false;var b=$('.dh button',dlg);b.textContent='放棄修改並關閉';b.classList.add('bad');return}if(dlg.open)dlg.close();dlg.innerHTML='';dirty=false}
 dlg.addEventListener('cancel',function(e){e.preventDefault();close()});
-dlg.addEventListener('input',function(){dirty=true;var b=$('.dh button',dlg);b.textContent='關閉';b.classList.remove('bad')});
+dlg.addEventListener('change',function(e){if(e.target.closest('#wpk'))wpn()});
+dlg.addEventListener('input',function(e){if(e.target.closest('[data-free]'))return;dirty=true;var b=$('.dh button',dlg);b.textContent='關閉';b.classList.remove('bad')});
 /* 欄位：[代號,標題,型別,{hint,opts,req,ph,list}] */
 function field(f,v){
   var k=f[0],o=f[3]||{},id='f_'+k,h=o.hint?'<small>'+esc(o.hint)+'</small>':'',val=v[k]==null?'':v[k],r=o.req?' required':'',p=o.ph?' placeholder="'+esc(o.ph)+'"':'';
@@ -898,8 +902,17 @@ function pdfDoc(id){var x=by('docs',id);if(!x)return;var G=groups(x),t=dtitle(x)
       if(g.sec)D.h(g.sec);
       g.L.forEach(function(i,k){var lab=ino(g,i,k);if(art(g,i))D.item(i.title,'',i.text,i.result,'',22);else D.item(lab,i.title,i.text,i.result,'',lab.length>3?Math.min(46,lab.length*3.4+4):0)});D.gap(2)});
     if(!G.length&&x.decisions){D.h('決議事項');D.p(x.decisions)}})}
-function pdfWork(ym){var R=wdata(ym);if(!R)return;var t=rocym(ym)+' 工作報告';
-  pdfOut(fnm(t),{title:t},function(D){D.title(t,'這個月有進度的維修 '+R.C.length+' 件、待辦 '+R.T.length+' 件，每一件列出最新的一筆進度');
+/** 匯出工作報告前先勾選：取消打勾的那幾件不列在報告上（網站開著的這段時間會記得上次的勾選） */
+function wpick(ym){var R=wdata(ym);if(!R)return;var X=(S.wx=S.wx||{})[ym]||{};
+  function row(k,r){var o=r.c||r.t,key=k+':'+o.id,sub=md(r.e.at)+'　'+r.e.act+(k==='c'?(r.vendor?'・'+r.vendor:'')+(r.amount!==''?'・'+num(r.amount)+' 元':''):'');
+    return'<label class="c pk"><input type="checkbox" value="'+esc(key)+'"'+(X[key]?'':' checked')+'><span><b>'+esc(o.title)+'</b><br><small>'+esc(sub)+'</small></span></label>'}
+  open('匯出工作報告','<div id="wpk" data-free><p class="hint" style="margin:0 0 10px">打勾的才會列在報告上，不想列的取消打勾。</p><div class="acts" style="margin:0">'+btn('wpall','全部打勾','1')+btn('wpall','全部取消','')+'</div>'+
+    (R.C.length?sec('維修',R.C.map(function(r){return row('c',r)}).join('')):'')+(R.T.length?sec('待辦',R.T.map(function(r){return row('t',r)}).join('')):'')+
+    '<div class="pkbar"><p class="err" hidden></p><div class="acts" style="margin:0;align-items:center">'+btn('wpgo','匯出 PDF',ym,'go')+'<span class="mute" id="wpn"></span></div></div></div>');wpn()}
+function wpn(){var B=dlg.querySelectorAll('#wpk input'),n=[].filter.call(B,function(c){return c.checked}).length,e=$('#wpk .err',dlg);if(e)e.hidden=true;var t=$('#wpn',dlg);if(t)t.textContent='列出 '+n+' 項'+(B.length-n?'，不列 '+(B.length-n)+' 項':'')}
+function pdfWork(ym){var R=wdata(ym);if(!R)return;var t=rocym(ym)+' 工作報告',X=(S.wx||{})[ym]||{};
+  R={C:R.C.filter(function(r){return!X['c:'+r.c.id]}),T:R.T.filter(function(r){return!X['t:'+r.t.id]})};R.sum=R.C.reduce(function(s,r){return s+(+r.amount||0)},0);
+  pdfOut(fnm(t),{title:t},function(D){D.title(t,'維修 '+R.C.length+' 件、待辦 '+R.T.length+' 件，每一件列出這個月最新的一筆進度');
     D.h('維修');
     D.table({cols:[{w:1},{w:1.7},{w:27},{w:23,al:'r'}],head:['項目','最新進度','廠商','金額'],empty:'這個月沒有維修的進度',
       rows:R.C.map(function(r){return[{t:r.c.title,sub:[r.c.place,r.c.stage==='結案'?'已結案':r.c.hold||r.c.stage].filter(Boolean).join('・')},md(r.e.at)+'　'+r.e.act+(r.text?'\n'+r.text:''),r.vendor,r.amount!==''?{t:num(r.amount),sub:r.est?'核定金額':''}:'']}),
@@ -1341,7 +1354,8 @@ var DO={
      send('feeImport',{rows:r.items.map(function(x){return{period:x.k,unit:x.unit,paid:x.p,fee:x.f,net:x.t,payDate:x.dt,inDate:x['in'],way:x.way,sid:x.id,rid:x.rid}})}).then(function(){close(true);go('#money');render()}).catch(function(e){b.disabled=false;b.textContent='匯入';var p=$('#fe_err');p.textContent=e.message;p.hidden=false})}
    }).catch(function(x){out.innerHTML='<p class="err">'+esc(x.message)+'</p>';inp.value=''})}},
  book:function(ym){bookForm(/^\d{4}-\d{2}$/.test(ym||'')?ym:ymAdd(today().slice(0,7),-1))},
- pdfledger:function(ym){pdfLedger(ym)},pdfwork:function(ym){pdfWork(ym)},pdfdoc:function(id){pdfDoc(id)},
+ pdfledger:function(ym){pdfLedger(ym)},pdfwork:function(ym){wpick(ym)},wpall:function(v){[].forEach.call(dlg.querySelectorAll('#wpk input'),function(c){c.checked=!!v});wpn()},
+ wpgo:function(ym){var X={},n=0;[].forEach.call(dlg.querySelectorAll('#wpk input'),function(c){if(c.checked)n++;else X[c.value]=1});if(!n){var e=$('#wpk .err',dlg);e.textContent='至少要勾一項';e.hidden=false;return}(S.wx=S.wx||{})[ym]=X;pdfWork(ym)},pdfdoc:function(id){pdfDoc(id)},
  pdfshare:function(){if(S.pdf&&S.pdf.file)navigator.share({files:[S.pdf.file],title:S.pdf.name}).catch(function(){})},
  advance:function(id){var c=by('cases',id),miss=c.gate.filter(function(g){return!g.ok}),hard=miss.filter(function(g){return g.must}),n=S.d.stages[si(c)+1];
   if(hard.length)return open('還不能進入'+n,'<p>這幾項一定要完成：</p><ul class="bul">'+hard.map(function(g){return'<li>'+esc(g.t)+'</li>'}).join('')+'</ul>');
